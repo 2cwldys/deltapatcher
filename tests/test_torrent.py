@@ -959,6 +959,46 @@ class Reserved(Base):
             srv.server_close()
 
 
+class Listening(Base):
+    """A free port whose UDP twin another program has is refused (Windows does so now and then), and libtorrent tries
+    no other by itself: a session asked for any free port asks again; one with its own port is left to its caller."""
+
+    class Session(object):
+        def __init__(self, refusals):
+            self.refusals, self.set = refusals, ["first"]
+
+        def apply_settings(self, s):
+            listen = s["listen_interfaces"]
+            if listen and listen != self.set[-1]:                # the same setting again does nothing
+                self.refusals -= 1
+            self.set.append(listen)
+
+        def listen_port(self):
+            return 0 if self.refusals > 0 or not self.set[-1] else 50000
+
+    def listen(self, refusals, interfaces, seconds):
+        from deltapatcher.torrent import session
+        ses = self.Session(refusals)
+        ses.set = [interfaces]
+        with mock.patch.object(session, "ASK_AGAIN", 0.05):
+            return session.wait_listening(ses, interfaces, seconds), ses.set
+
+    def test_any_free_port_is_asked_for_again(self):
+        for interfaces in ("127.0.0.1:0", "0.0.0.0:0,[::]:0"):
+            port, asked = self.listen(2, interfaces, 10)
+            self.assertEqual(port, 50000)
+            self.assertEqual(asked, [interfaces, "", interfaces, "", interfaces])
+
+    def test_a_port_of_its_own_is_not_asked_for_again(self):
+        port, asked = self.listen(1, "0.0.0.0:6881,[::]:6881", 0.3)
+        self.assertEqual((port, asked), (0, ["0.0.0.0:6881,[::]:6881"]))
+
+    def test_it_ends_when_no_port_can_be_had(self):
+        t0 = time.time()
+        self.assertEqual(self.listen(10 ** 6, "127.0.0.1:0", 0.3)[0], 0)
+        self.assertLess(time.time() - t0, 5)
+
+
 class SmallThings(Base):
     def test_numbers_are_read_one_way_only(self):
         for bad in (b"i+5e", b"i 5e", b"i1_0e", b"i5 e", b"i5\ne", b"i-0e", b"i05e", b"ie", b"i-e",

@@ -39,6 +39,7 @@ from . import (ITEM_FILE, NO_SUPPORT, RELEASE_DIR, TORRENT_FILE, Kept, TorrentEr
 
 STALL = 30.0                 # seconds without progress before the swarm is given up (the address takes over)
 GRACE = 5.0                  # seconds to find and reach peers before a blob none of them has comes from the address
+ASK_AGAIN = 0.5              # seconds without a port before any free port is asked for again
 FIND = 60.0                  # seconds to look for a release item in the DHT
 SNAPSHOT = 30.0              # seconds between snapshots of the peers met, for the peer cache
 RACE_AFTER = 10.0            # seconds before a slow swarm has the address send blobs too (the first to finish wins)
@@ -148,10 +149,25 @@ def make_session(settings):
     """A session made with these settings in its constructor, listening before it is returned (5 s at most)."""
     _open_files()
     ses = lt().session(settings)
-    end = time.time() + 5
-    while ses.listen_port() == 0 and time.time() < end:
-        time.sleep(0.02)
+    wait_listening(ses, settings["listen_interfaces"])
     return ses
+
+
+def wait_listening(ses, interfaces, seconds=5.0):
+    """The port `ses` listens on, once it does; 0 after `seconds` without one. For any free port (port 0) it is asked
+    again every ASK_AGAIN seconds: libtorrent takes a free TCP port and then the UDP port of the same number, which
+    another program can have (Windows refuses it: "An attempt was made to access a socket in a way forbidden"), and it
+    does not try another by itself. It ignores a setting that is what it was, so it is emptied in between."""
+    any_port = all(part.endswith(":0") for part in interfaces.split(","))
+    end = time.time() + seconds
+    again = time.time() + ASK_AGAIN
+    while ses.listen_port() == 0 and time.time() < end:
+        if any_port and time.time() >= again:
+            ses.apply_settings({"listen_interfaces": ""})
+            ses.apply_settings({"listen_interfaces": interfaces})
+            again = time.time() + ASK_AGAIN
+        time.sleep(0.02)
+    return ses.listen_port()
 
 
 def _bytes(x):
@@ -412,10 +428,7 @@ class Swarm(object):
         """When the port asked for cannot be had (another program has it): any free port instead."""
         self.settings["listen_interfaces"] = listen_on("all", 0, self.ip)
         self.ses.apply_settings({"listen_interfaces": self.settings["listen_interfaces"]})
-        end = time.time() + 5
-        while self.ses.listen_port() == 0 and time.time() < end:
-            time.sleep(0.02)
-        return self.ses.listen_port()
+        return wait_listening(self.ses, self.settings["listen_interfaces"])
 
     def pump(self, ms=100):
         """What the alerts that came said (Seen), after waiting up to `ms` milliseconds for one. Only the kinds a

@@ -302,7 +302,8 @@ Clients make plain `GET` requests:
 - `<base>manifest.json`
 - `<base>sigs/<sha256 of manifest.json>.sig` (404 when the release is not signed)
 - `<base>blobs/<sha256>`, with `Range: bytes=N-` to resume (a server without Range support still works;
-  the download just restarts)
+  the download just restarts). A client whose download is cut asks again; it gives up after several tries in
+  a row that brought nothing new
 - `<base>parts/<sha256>`, the parts index of a big archive that changed (404: none, and the archive comes whole)
 - `<base>blobs/<sha256>` with `Range: bytes=A-B`, for the pieces of an archive being rebuilt: only a `206` with
   exactly those bytes (`Content-Range: bytes A-B/<size of the blob>`) is used. A server that ignores Range and

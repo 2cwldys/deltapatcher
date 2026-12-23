@@ -335,7 +335,10 @@ class Source(object):
                                                                        getattr(last, "reason", last)))
 
     def fetch_blob(self, sha, dest, size, progress=None, cancel=None):
-        """Put blob `sha` at `dest`, resuming from dest + '.part'. The caller checks the hash."""
+        """Put blob `sha` at `dest`, resuming from dest + '.part'. The caller checks the hash. It gives up after
+        tries + 2 failures in a row that brought nothing new: a big blob over a line that drops often arrives, one
+        piece at a time. New is what goes past the most ever held, so a server that ignores Range and is cut at the
+        same place each time still comes to an end."""
         check_sha(sha)
         part = dest + ".part"
         progress = progress or (lambda n: None)
@@ -352,11 +355,14 @@ class Source(object):
             return
         last = None
         reported = 0   # bytes of this blob already passed to progress(), so a retry never counts twice
-        for attempt in range(self.tries + 2):
+        failed = 0     # tries in a row that brought nothing new
+        most = 0       # the most bytes of this blob held so far
+        while failed < self.tries + 2:
             have = os.path.getsize(part) if os.path.exists(part) else 0
             if have > size:
                 os.remove(part)
                 have = 0
+            most = max(most, have)
             if have == size and size > 0:
                 progress(size - reported)
                 os.replace(part, dest)
@@ -389,11 +395,16 @@ class Source(object):
             except urllib.error.HTTPError as e:
                 if e.code == 416 and have:
                     os.remove(part)
+                    failed += 1
                     continue
                 if e.code in (401, 403, 404, 410):
                     raise SourceError("%s%s/%s answered %d %s" % (self.base, BLOB_DIR, sha, e.code, e.reason))
                 last = e
             except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
                 last = e
-            time.sleep(min(8, 1 << min(attempt, 3)))
+            if os.path.exists(part) and os.path.getsize(part) > most:
+                failed = 0
+            else:
+                failed += 1
+            time.sleep(min(8, 1 << min(max(failed - 1, 0), 3)))
         raise SourceError("download of %s failed: %s" % (sha[:12], getattr(last, "reason", last)))

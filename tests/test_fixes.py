@@ -1,5 +1,6 @@
 """One test per problem the first review found, so none of them comes back."""
 
+import hashlib
 import http.server
 import json
 import os
@@ -12,6 +13,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -338,11 +340,70 @@ class Network(TempCase):
 
         src = source.Source("http://example.invalid/")
         src._open = fake_open
-        import hashlib
         dest = self.p("blob")
         src.fetch_blob(hashlib.sha256(payload).hexdigest(), dest, len(payload))
         self.assertEqual(read(dest), payload)
         self.assertEqual(calls, [0, 100000])
+
+    def fetch_from(self, payload, answer, tries=4):
+        """fetch_blob of `payload` where answer(start, call number) gives (bytes, status) for each request, without
+        the waits between tries: (the error or None, the starts asked for, the waits, the bytes progress heard of)."""
+        calls, waits, heard = [], [], []
+
+        class Resp(object):
+            def __init__(self, data, status):
+                self.data, self.status = data, status
+
+            def read(self, n):
+                b, self.data = self.data[:n], self.data[n:]
+                return b
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake_open(rel, start=0):
+            calls.append(start)
+            return Resp(*answer(start, len(calls)))
+
+        src = source.Source("http://example.invalid/", tries=tries)
+        src._open = fake_open
+        error = None
+        with mock.patch.object(source.time, "sleep", waits.append):
+            try:
+                src.fetch_blob(hashlib.sha256(payload).hexdigest(), self.p("blob"), len(payload), heard.append)
+            except source.SourceError as e:
+                error = e
+        return error, calls, waits, sum(heard)
+
+    def test_a_try_that_brings_new_bytes_starts_the_count_again(self):
+        payload = os.urandom(200000)
+        piece = 10000                                               # cut every 10000 bytes: 20 tries, 6 are allowed
+        error, calls, waits, heard = self.fetch_from(payload, lambda start, n: (payload[start:start + piece],
+                                                                                206 if start else 200))
+        self.assertIsNone(error)
+        self.assertEqual(read(self.p("blob")), payload)
+        self.assertEqual(calls, list(range(0, 200000, piece)))
+        self.assertEqual(waits, [1] * 19)                           # each cut is a first failure: a short wait
+        self.assertEqual(heard, len(payload))
+
+    def test_tries_that_bring_nothing_new_come_to_an_end(self):
+        payload = os.urandom(200000)
+        # half of it, then nothing any more: tries + 2 failures in a row after the one that brought bytes
+        error, calls, waits, heard = self.fetch_from(payload, lambda start, n: (b"" if start else payload[:100000],
+                                                                                206 if start else 200))
+        self.assertIn("the connection closed after 100000 of 200000 bytes", str(error))
+        self.assertEqual(calls, [0] + [100000] * 6)
+        self.assertEqual(waits, [1, 1, 2, 4, 8, 8, 8])
+        self.assertEqual(os.path.getsize(self.p("blob.part")), 100000)       # kept for the next update
+
+    def test_a_server_without_range_that_is_always_cut_comes_to_an_end(self):
+        payload = os.urandom(200000)
+        error, calls, waits, heard = self.fetch_from(payload, lambda start, n: (payload[:100000], 200))
+        self.assertIn("the connection closed after 100000 of 200000 bytes", str(error))
+        self.assertEqual(len(calls), 7)                             # the same half again is nothing new
 
     def test_redirect_to_another_host_drops_extra_headers(self):
         seen = {}

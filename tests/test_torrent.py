@@ -960,43 +960,72 @@ class Reserved(Base):
 
 
 class Listening(Base):
-    """A free port whose UDP twin another program has is refused (Windows does so now and then), and libtorrent tries
-    no other by itself: a session asked for any free port asks again; one with its own port is left to its caller."""
+    """A free port whose UDP twin another program (or Windows) has is refused, and libtorrent tries no other by itself:
+    a session asked for any free port is told another; one with its own port is left to its caller."""
 
     class Session(object):
         def __init__(self, refusals):
-            self.refusals, self.set = refusals, ["first"]
+            self.refusals, self.told = refusals, []
 
         def apply_settings(self, s):
-            listen = s["listen_interfaces"]
-            if listen and listen != self.set[-1]:                # the same setting again does nothing
-                self.refusals -= 1
-            self.set.append(listen)
+            self.told.append(s["listen_interfaces"])
 
         def listen_port(self):
-            return 0 if self.refusals > 0 or not self.set[-1] else 50000
+            return int(self.told[-1].rpartition(":")[2]) if self.told and len(self.told) >= self.refusals else 0
 
     def listen(self, refusals, interfaces, seconds):
         from deltapatcher.torrent import session
         ses = self.Session(refusals)
-        ses.set = [interfaces]
         with mock.patch.object(session, "ASK_AGAIN", 0.05):
-            return session.wait_listening(ses, interfaces, seconds), ses.set
+            return session.wait_listening(ses, interfaces, seconds), ses.told
 
-    def test_any_free_port_is_asked_for_again(self):
+    def test_any_free_port_is_told_another(self):
         for interfaces in ("127.0.0.1:0", "0.0.0.0:0,[::]:0"):
-            port, asked = self.listen(2, interfaces, 10)
-            self.assertEqual(port, 50000)
-            self.assertEqual(asked, [interfaces, "", interfaces, "", interfaces])
+            port, told = self.listen(2, interfaces, 10)
+            self.assertGreaterEqual(port, 49152)
+            self.assertEqual(len(told), 2)
+            self.assertEqual(told[-1], interfaces.replace(":0,", ":%d," % port)[:-1] + str(port))
 
-    def test_a_port_of_its_own_is_not_asked_for_again(self):
-        port, asked = self.listen(1, "0.0.0.0:6881,[::]:6881", 0.3)
-        self.assertEqual((port, asked), (0, ["0.0.0.0:6881,[::]:6881"]))
+    def test_a_port_of_its_own_is_not_replaced(self):
+        self.assertEqual(self.listen(1, "0.0.0.0:6881,[::]:6881", 0.3), (0, []))
 
     def test_it_ends_when_no_port_can_be_had(self):
         t0 = time.time()
         self.assertEqual(self.listen(10 ** 6, "127.0.0.1:0", 0.3)[0], 0)
         self.assertLess(time.time() - t0, 5)
+
+    def test_a_port_only_free_for_tcp_is_not_free(self):
+        from deltapatcher.torrent import session
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            u.bind(("127.0.0.1", 0))
+            if u.getsockname()[1] < 49152:
+                self.skipTest("this system gives out other ports")
+            with mock.patch.object(session.secrets, "randbelow", lambda n: u.getsockname()[1] - 49152):
+                self.assertEqual(session.free_port("127.0.0.1", 3), 0)
+
+    @unittest.skipUnless(os.name == "nt", "only Windows gives out ports in order and refuses a taken UDP twin")
+    def test_a_block_of_taken_ports_is_left_behind(self):
+        """With the UDP ports of the next few hundred taken, a session that seeds still gets a port."""
+        from deltapatcher.torrent import session
+        try:
+            session.lt()
+        except session.TorrentError:
+            self.skipTest("no libtorrent here")
+        ip = "127.0.0.77"
+        with socket.socket() as s:
+            s.bind((ip, 0))
+            first = s.getsockname()[1] + 1
+        for port in range(first, min(first + 300, 65536)):
+            u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.addCleanup(u.close)
+            u.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                u.bind(("0.0.0.0", port))           # on every address: on `ip` alone libtorrent shares it
+            except OSError:
+                pass                                                            # taken already: as good
+        for _ in range(3):
+            ses = session.make_session(session.pack(ip + ":0", ip=ip))
+            self.assertGreater(ses.listen_port(), 0)
 
 
 class SmallThings(Base):

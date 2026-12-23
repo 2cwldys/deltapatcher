@@ -154,20 +154,36 @@ def make_session(settings):
 
 
 def wait_listening(ses, interfaces, seconds=5.0):
-    """The port `ses` listens on, once it does; 0 after `seconds` without one. For any free port (port 0) it is asked
-    again every ASK_AGAIN seconds: libtorrent takes a free TCP port and then the UDP port of the same number, which
-    another program can have (Windows refuses it: "An attempt was made to access a socket in a way forbidden"), and it
-    does not try another by itself. It ignores a setting that is what it was, so it is emptied in between."""
+    """The port `ses` listens on, once it does; 0 after `seconds` without one. For any free port (port 0) libtorrent
+    takes a free TCP port and then the UDP port of the same number, which another program or Windows itself can have
+    ("An attempt was made to access a socket in a way forbidden"), and it does not try another by itself. Windows gives
+    out ports in order and has blocks of them reserved, so the next one given is as bad: every ASK_AGAIN seconds without
+    a port it is told one instead, picked at random and found free for both (free_port)."""
     any_port = all(part.endswith(":0") for part in interfaces.split(","))
     end = time.time() + seconds
     again = time.time() + ASK_AGAIN
     while ses.listen_port() == 0 and time.time() < end:
         if any_port and time.time() >= again:
-            ses.apply_settings({"listen_interfaces": ""})
-            ses.apply_settings({"listen_interfaces": interfaces})
+            port = free_port(interfaces.split(",")[0].rpartition(":")[0].strip("[]"))
+            if port:
+                ses.apply_settings({"listen_interfaces": re.sub(r":0(?=,|$)", ":%d" % port, interfaces)})
             again = time.time() + ASK_AGAIN
         time.sleep(0.02)
     return ses.listen_port()
+
+
+def free_port(host, tries=200):
+    """A port picked at random that is free for TCP and UDP on this address now, else 0."""
+    for _ in range(tries):
+        port = 49152 + secrets.randbelow(65536 - 49152)
+        try:
+            for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+                with socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, kind) as s:
+                    s.bind((host, port))
+        except OSError:
+            continue
+        return port
+    return 0
 
 
 def _bytes(x):
@@ -1375,9 +1391,10 @@ def self_test(work, log=None):
     try:
         swarm = Swarm("loopback")
         got = swarm.ses.get_settings()
-        safe = (got.get("listen_interfaces") == listen_on("loopback") and got.get("enable_dht") is False and
-                got.get("dht_bootstrap_nodes") == "" and got.get("enable_upnp") is False and
-                got.get("enable_natpmp") is False and got.get("enable_lsd") is False)
+        listen = got.get("listen_interfaces")        # any free port, or the one wait_listening told it
+        safe = (listen in (listen_on("loopback"), "%s:%d" % (test_ip() or "127.0.0.1", swarm.port)) and
+                got.get("enable_dht") is False and got.get("dht_bootstrap_nodes") == "" and
+                got.get("enable_upnp") is False and got.get("enable_natpmp") is False and got.get("enable_lsd") is False)
         step("a session on 127.0.0.1 with the safe settings", safe and swarm.port > 0, "port %d" % swarm.port)
         ti, files = read_torrent(data, "selftest")
         step("a v2 torrent made and read", infohash_of(ti) == ih, ih.hex()[:16])

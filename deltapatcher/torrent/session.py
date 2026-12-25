@@ -173,13 +173,19 @@ def wait_listening(ses, interfaces, seconds=5.0):
 
 
 def free_port(host, tries=200):
-    """A port picked at random that is free for TCP and UDP on this address now, else 0."""
+    """A port picked at random that is free for TCP and UDP on this address now, else 0. For every address (0.0.0.0,
+    ::) this computer's own one is tried: a port that is taken or reserved for every address is taken there too."""
+    ip = ipaddress.ip_address(host)
+    if ip.is_unspecified:
+        ip = ipaddress.ip_address("::1" if ip.version == 6 else "127.0.0.1")
     for _ in range(tries):
         port = 49152 + secrets.randbelow(65536 - 49152)
         try:
             for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
-                with socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, kind) as s:
-                    s.bind((host, port))
+                with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET, kind) as s:
+                    if os.name == "nt":            # else Windows shares a port another program has on every address
+                        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                    s.bind((str(ip), port))
         except OSError:
             continue
         return port
@@ -603,7 +609,7 @@ class Swarm(object):
         while time.time() < end and not (cancel is not None and cancel.is_set()):
             from_seeds = resolve(seeds, end, cancel)              # once a round: a name may point elsewhere later
             start = from_seeds + [ep for ep in self.dht_nodes() if ep not in from_seeds]
-            for d in krpc.get_items(target, start, self.ip or "0.0.0.0", min(10.0, max(1.0, end - time.time())),
+            for d in krpc.get_items(target, start, self.ip or None, min(10.0, max(1.0, end - time.time())),
                                     stop=cancel):
                 try:
                     found.append(item.check(d[b"k"], salt, d[b"seq"], d[b"sig"], d[b"v"], key_text, torrent_id))

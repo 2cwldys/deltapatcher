@@ -727,7 +727,7 @@ class Seeded(object):
         doc = {b"k": self.it.k, b"salt": self.it.salt, b"seq": self.it.seq, b"sig": self.it.sig, b"v": self.it.v}
         target = item.target(self.it.k, self.tinfo["id"])
         seeds = self.tinfo["seeds"] + (self.kept.peers if self.kept else [])
-        bind = self.run.swarm.ip or "0.0.0.0"
+        bind = self.run.swarm.ip or None
         title, log = self.project.title, self.run.log
 
         def put():

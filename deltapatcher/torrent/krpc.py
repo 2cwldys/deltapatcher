@@ -13,6 +13,7 @@ asked at, with the random transaction id it was asked with; and a number a node 
 item signed by the publisher key for this torrent (item.check), never alone.
 """
 
+import ipaddress
 import os
 import socket
 import time
@@ -41,9 +42,13 @@ def _nodes(blob):
 
 
 class Client(object):
-    def __init__(self, bind_ip="0.0.0.0", wait=2.0, stop=None):
+    """Asks DHT nodes. It is bound to an address only when `bind_ip` names one; else the system picks the address and
+    the port at the first query, and nothing can reach the socket before that."""
+
+    def __init__(self, bind_ip=None, wait=2.0, stop=None):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind((bind_ip, 0))
+        if bind_ip:
+            self.sock.bind((str(ipaddress.IPv4Address(bind_ip)), 0))
         self.sock.settimeout(0.2)
         self.id = os.urandom(20)
         self.wait = wait
@@ -164,7 +169,7 @@ def _walk(client, target, start, seconds, k=None, salt=None):
     return answered, items, higher
 
 
-def get_items(target, start, bind_ip="0.0.0.0", seconds=10, stop=None):
+def get_items(target, start, bind_ip=None, seconds=10, stop=None):
     """The items the nodes closest to `target` hold ({b"k", b"seq", b"sig", b"v"} each, as they gave them: the
     caller checks each one), highest number first, starting from the nodes `start` ((ip, port) pairs). `stop`: a
     threading.Event that ends it early."""
@@ -176,7 +181,7 @@ def get_items(target, start, bind_ip="0.0.0.0", seconds=10, stop=None):
     return sorted(items, key=lambda d: -d[b"seq"])
 
 
-def put_item(item_doc, target, start, bind_ip="0.0.0.0", seconds=20, log=None, stop=None):
+def put_item(item_doc, target, start, bind_ip=None, seconds=20, log=None, stop=None):
     """Put a signed item (its decoded parts: {b"k", b"salt", b"seq", b"sig", b"v"}) on the nodes closest to its
     target, starting from the nodes `start` ((ip, port) pairs). Returns (how many nodes stored it, the highest
     number of an item signed by the same key for the same torrent that a node holds, checked; 0 for none). When a

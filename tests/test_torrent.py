@@ -719,6 +719,16 @@ class Krpc(Base):
         self.assertEqual(n.puts, [])
         self.assertTrue(any("a newer release item, numbered 150 and signed by the publisher key" in s for s in said), said)
 
+    def test_no_address_given_binds_none(self):
+        """The system gives the socket its address with the first query, and an answer comes back to it."""
+        n = self.node()
+        c = krpc.Client(wait=3.0)
+        try:
+            self.assertEqual(c.ask([], b"get", {}), {})
+            self.assertIsNotNone(c.ask([n.ep], b"get", {b"target": b"\0" * 20})[n.ep])
+        finally:
+            c.close()
+
     def test_an_answer_from_another_address_is_not_taken(self):
         for n, taken in ((self.node(spoof=True), False), (self.node(), True)):
             c = krpc.Client("127.0.0.1", wait=3.0)
@@ -1002,6 +1012,7 @@ class Listening(Base):
                 self.skipTest("this system gives out other ports")
             with mock.patch.object(session.secrets, "randbelow", lambda n: u.getsockname()[1] - 49152):
                 self.assertEqual(session.free_port("127.0.0.1", 3), 0)
+                self.assertEqual(session.free_port("0.0.0.0", 3), 0)            # for every address: this one too
 
     @unittest.skipUnless(os.name == "nt", "only Windows gives out ports in order and refuses a taken UDP twin")
     def test_a_block_of_taken_ports_is_left_behind(self):

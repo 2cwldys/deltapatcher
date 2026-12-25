@@ -7,7 +7,7 @@ executable is just bytes with a hash, and a changed .zip or .pk3 is rebuilt from
 it the client already has (parts.py, rebuild.py), so only those that changed travel.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 APP_NAME = "DeltaPatcher"
 USER_AGENT = "DeltaPatcher/" + __version__
 REPO = "2cwldys/deltapatcher"          # on GitHub: its releases are where DeltaPatcher's own updates come from

@@ -161,7 +161,8 @@ auto-update, minimize to tray and start with the computer, the wiki from the com
 server for AI assistants, statistics for publishers, backups of the live release, Force stop, projects
 that follow their publisher, torrents beside HTTP, private project files to release a project from another
 computer, and archives rebuilt from the files inside them a player has (zip, tar, 7z and RAR). A compatibility
-test keeps what each released version wrote working.
+test keeps what each released version wrote working. Version 0.3.1 repairs uploads and the host key check
+with the OpenSSH that comes with Windows 11, torrents without a free port, and slow downloads.
 
 ## Where it is going
 

@@ -205,6 +205,13 @@ class SshHelpers(unittest.TestCase):
                           "drwxr-xr-x    2 1000     1000         4096 Nov 23 20:00 /srv/www/game/blobs/sub"])
         self.assertEqual(ssh.parse_ls(text), {sha: 1234, sha + ".part": 10})
 
+    def test_parse_ls_from_windows(self):
+        sha = "cd" * 32
+        text = "\r\n".join(['sftp> ls -ln "/srv/www/game/blobs"',
+                            "-rw-******    ? 1000     1000         5012 Dec 24 21:05 /srv/www/game/blobs/" + sha,
+                            "drwx******    ? 1000     1000         4096 Dec 24 21:05 /srv/www/game/blobs/" + "ef" * 32])
+        self.assertEqual(ssh.parse_ls(text), {sha: 5012})
+
 
 if __name__ == "__main__":
     unittest.main()

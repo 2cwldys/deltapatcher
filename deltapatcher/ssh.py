@@ -628,7 +628,8 @@ def sftp(target, commands, cwd=None, timeout=3600):
             pass
 
 
-LS_RE = re.compile(r"^[-dlrwxsStT]{10}\S*\s+\S+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s+(.+)$")
+# Windows' sftp writes "-rw-******": it knows only the owner's permissions
+LS_RE = re.compile(r"^[-dlrwxsStT*]{10}\S*\s+\S+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s+(.+)$")
 
 
 def parse_ls(text, blobs_only=True):

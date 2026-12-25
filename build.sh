@@ -34,6 +34,7 @@ for arg in "$@"; do
     [ "$arg" = "--test" ] && DP_REQUIRE_TORRENT=1 $PY -m unittest discover -s tests
 done
 $PY tools/make_icon.py
+$PY tools/stamp_build.py          # the branch and commit, so the build knows when its branch has a newer one
 $PY -m PyInstaller packaging/deltapatcher.spec --noconfirm --distpath dist --workpath build/pyinstaller
 dist/deltapatcher-cli --json --no-log version | grep -q '"ok": true' || { echo "the built engine does not answer" >&2; exit 1; }
 dist/engine/deltapatcher-engine --json --no-log version | grep -q '"ok": true' || { echo "the built engine folder does not answer" >&2; exit 1; }

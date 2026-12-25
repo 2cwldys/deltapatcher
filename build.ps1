@@ -45,6 +45,8 @@ if ($Test) {
 Write-Host '== icon'
 & $py tools\make_icon.py
 if ($LASTEXITCODE) { throw 'make_icon.py failed' }
+& $py tools\stamp_build.py          # the branch and commit, so the build knows when its branch has a newer one
+if ($LASTEXITCODE) { throw 'stamp_build.py failed' }
 
 Write-Host '== engine (PyInstaller)'
 & $py -m PyInstaller packaging\deltapatcher.spec --noconfirm --distpath dist --workpath build\pyinstaller

@@ -22,6 +22,7 @@ on:
       - "tools/make_icon.py"
       - "tools/ci_annotate.py"
       - "tools/release_files.py"
+      - "tools/stamp_build.py"
       - ".github/workflows/build.yml"
   pull_request:
     paths:
@@ -35,6 +36,7 @@ on:
       - "tools/make_icon.py"
       - "tools/ci_annotate.py"
       - "tools/release_files.py"
+      - "tools/stamp_build.py"
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
@@ -95,13 +97,17 @@ jobs:
           cat tests.log
           if [ $rc -ne 0 ]; then $VPY tools/ci_annotate.py tests.log; fi
           exit $rc
+      # every build says which branch and commit it is from; a tag's and a pull request's name no branch
       - name: the engine (PyInstaller)
         shell: bash
+        env:
+          BRANCH: ${{ github.event_name != 'pull_request' && github.ref_type == 'branch' && github.ref_name || '' }}
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then PY=python; VPY=.venv/Scripts/python; EXE=dist/deltapatcher-cli.exe; else PY=python3; VPY=.venv/bin/python; EXE=dist/deltapatcher-cli; fi
           $PY -m venv .venv
           $VPY -m pip install --disable-pip-version-check -q -r requirements-build.txt
           $VPY tools/make_icon.py
+          $VPY tools/stamp_build.py --branch "$BRANCH" --commit "$GITHUB_SHA"
           $VPY -m PyInstaller packaging/deltapatcher.spec --noconfirm --distpath dist --workpath build/pyinstaller
           $EXE --json --no-log version
           if [ "$RUNNER_OS" = "Windows" ]; then ENGINE=dist/engine/deltapatcher-engine.exe; else ENGINE=dist/engine/deltapatcher-engine; fi

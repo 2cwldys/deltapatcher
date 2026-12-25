@@ -42,6 +42,8 @@ test-data/
 # ---- builds ----
 build/
 dist/
+# the branch and commit a build is made from (tools/stamp_build.py)
+deltapatcher/_build.py
 # the app (app/): its packages, its build output, and what scripts/prepare.mjs copies in
 node_modules/
 app/out/

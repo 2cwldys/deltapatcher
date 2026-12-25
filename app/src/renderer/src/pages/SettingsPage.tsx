@@ -4,11 +4,12 @@ import { running, SchemaItem, useApp, Value } from '../store/app'
 import { removeProject, resetAll, sentences } from '../store/projectActions'
 import { folderNameProblem } from '../store/folders'
 import { sizeProblem } from '../store/backups'
+import { followed, updateFromProblem } from '../store/updateFrom'
 import { useFold } from '../store/folds'
 import { HIDDEN, splitMore, wordsOf } from '../store/settingWords'
 import { copiesBytes, copiesFolder, portProblem, seedsProblem, torrentNameProblem, torrentSwitches } from '../store/seeding'
 import BackupsSection from '../components/BackupsSection'
-import { Button, Card, Chip, Field, FieldLabel, human, lineAndInfo, SettingChoice, SettingToggle } from '../components/ui'
+import { Button, Card, Chip, Field, FieldLabel, human, lineAndInfo, Segmented, SettingChoice, SettingToggle } from '../components/ui'
 import type { AppInfo } from '@shared/types'
 
 const SECTIONS: Record<string, string> = {
@@ -49,11 +50,52 @@ function Setting(props: { s: SchemaItem; blocked?: string }): JSX.Element {
     return <SettingToggle setting={s.key} label={words.label} showSetting hint={sentences(s.what)} line={words.line} blocked={props.blocked} />
   }
   if (s.key === 'seed_copies') return <SeedCopies s={s} />
+  if (s.key === 'update_from') return <UpdateFrom s={s} />
   return (
     <Field label={words.label} setting={s.key} showSetting hint={sentences(s.what)} line={words.line} mono
       type={typeof (s.default as Value) === 'number' ? 'number' : 'text'}
       browse={FOLDERS.includes(s.key) ? 'folder' : undefined}
       check={CHECKS[s.key]} />
+  )
+}
+
+// Where newer DeltaPatchers come from (update_from): the releases, or a branch, whose name is typed under the switch
+// (main until another is). The button in the sidebar offers what is there, and works the same for both.
+function UpdateFrom(props: { s: SchemaItem }): JSX.Element {
+  const words = wordsOf(props.s.key)
+  const setting = useApp((st) => String(st.settings.update_from ?? ''))
+  const { branch, name } = followed(setting, useApp((st) => st.updatesFrom))
+  const set = useApp((st) => st.set)
+  const [line, info] = lineAndInfo(sentences(props.s.what), words.line)
+  const [draft, setDraft] = useState<string | null>(null)
+  const problem = draft === null ? '' : draft.trim() ? updateFromProblem(draft) : 'The branch to follow, such as main.'
+  // a name is saved when it is left or Enter is pressed: half a name is another branch
+  const save = (): void => {
+    const typed = (draft ?? '').trim()
+    if (draft === null || !typed || problem) return
+    if (typed !== name) set('update_from', typed)
+    setDraft(null)
+  }
+  return (
+    <div className="min-w-0">
+      <FieldLabel label={words.label} setting={props.s.key} info={info} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented value={branch ? 'branch' : 'releases'}
+          options={[{ value: 'releases', label: 'Releases' }, { value: 'branch', label: 'Branch' }]}
+          onChange={(v) => {
+            setDraft(null)
+            if ((v === 'branch') !== branch) set('update_from', v === 'branch' ? 'main' : 'releases')
+          }} />
+        {branch && (
+          <input className="input min-w-0 flex-1 font-mono text-[13px]" aria-label="The branch to follow" spellCheck={false}
+            value={draft ?? name} onChange={(e) => setDraft(e.target.value)} onBlur={save}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') save()
+            }} />
+        )}
+      </div>
+      {problem ? <p className="hint text-rose-300">{problem}</p> : line && <p className="hint">{line}</p>}
+    </div>
   )
 }
 

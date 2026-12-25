@@ -71,6 +71,7 @@ export const WORDS: Record<string, SettingWords> = {
   minimize_to_tray: { label: 'Minimize to the tray', line: 'Minimizing hides the window in the tray.' },
   start_with_system: { label: 'Start with the computer', line: 'DeltaPatcher starts straight into the tray.' },
   check_updates: { label: 'Look for a newer DeltaPatcher', line: 'Once a day; nothing is downloaded without asking.', more: true },
+  update_from: { label: 'Updates come from', line: 'A branch has every new build: newer than a release, less tested.' },
   // Projects
   parallel_updates: { label: 'Projects updated at once', line: 'How many projects Update all runs at the same time.', more: true },
   check_every_hours: { label: 'Hours between checks', line: 'Every project is checked at the start, then this often.' },

@@ -38,22 +38,22 @@ function installKind(): InstallKind {
 }
 
 // Put a downloaded update in place. Only a file the engine downloaded into its own update folder, with a
-// DeltaPatcher release's name, is ever run: the window cannot make this start anything else.
+// DeltaPatcher release's name (a branch's build says which after the version), is ever run: the window cannot make this start anything else.
 async function installUpdate(file: string, kind: string): Promise<string> {
   if (isForceStopped()) return 'force-stopped'
   const folder = resolve(join(tmpdir(), 'deltapatcher-update'))
   const full = resolve(String(file))
   const same = (a: string, b: string): boolean => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b)
   if (!same(dirname(full), folder) || !existsSync(full)) return 'refused'
-  if (kind === 'setup' && installKind() === 'setup' && /^DeltaPatcher-[\d.]+-setup\.exe$/.test(basename(full))) {
+  if (kind === 'setup' && installKind() === 'setup' && /^DeltaPatcher-[\d.]+(-[\w.-]+)?-setup\.exe$/.test(basename(full))) {
     spawn(full, [], { detached: true, stdio: 'ignore' }).unref()
-  } else if (kind === 'appimage' && installKind() === 'appimage' && /^DeltaPatcher-[\d.]+\.AppImage$/.test(basename(full))) {
+  } else if (kind === 'appimage' && installKind() === 'appimage' && /^DeltaPatcher-[\d.]+(-[\w.-]+)?\.AppImage$/.test(basename(full))) {
     const target = String(process.env.APPIMAGE)
     copyFileSync(full, target + '.new')
     chmodSync(target + '.new', 0o755)
     renameSync(target + '.new', target)
     spawn(target, [], { detached: true, stdio: 'ignore' }).unref()
-  } else if (kind === 'dmg' && installKind() === 'dmg' && /^DeltaPatcher-[\d.]+-\w+\.dmg$/.test(basename(full))) {
+  } else if (kind === 'dmg' && installKind() === 'dmg' && /^DeltaPatcher-[\d.]+(-[\w.-]+)?-\w+\.dmg$/.test(basename(full))) {
     await shell.openPath(full)                // the disk image opens: the app is dragged over the old one
   } else {
     return 'refused'

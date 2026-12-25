@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpCircle, BookOpen, Boxes, Bug, RefreshCw, Rocket, SlidersHorizontal, LucideIcon } from 'lucide-react'
 import { Page, useApp, waitingCount } from '../store/app'
+import { fromTo } from '../store/updateFrom'
 import { REPO_URL } from '@shared/project'
 import ProjectPicker from './ProjectPicker'
 import { ForceStopBox } from './ForceStop'
@@ -81,7 +82,7 @@ export default function Sidebar(): JSX.Element {
             <span>
               <span className="block text-sm font-medium">Update DeltaPatcher</span>
               <span className="block font-mono text-[11px] text-ink-300">
-                {appUpdate.current} {'\u2192'} {appUpdate.latest}
+                {fromTo(appUpdate).join(' \u2192 ')}
               </span>
             </span>
           </button>

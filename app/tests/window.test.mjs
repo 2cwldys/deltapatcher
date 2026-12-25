@@ -7,6 +7,7 @@ import { foldStore, isFolded, readFolds, withFold } from '../src/renderer/src/st
 import { closeWelcome, isSetUp, welcomeAtStart, welcomeClosed } from '../src/renderer/src/store/welcome.ts'
 import { HIDDEN, splitMore, WORDS, wordsOf } from '../src/renderer/src/store/settingWords.ts'
 import { serverSetup, signingSetup } from '../src/renderer/src/store/setup.ts'
+import { followed, fromTo, offered, updateFromProblem } from '../src/renderer/src/store/updateFrom.ts'
 
 // a window storage in memory; `broken` throws as a storage that cannot be used does
 function memory(start = {}, broken = false) {
@@ -149,4 +150,33 @@ test('signing alone is done once releases are signed with a key that is there', 
   assert.equal(signingSetup(false, KEY).ready, false)
   assert.equal(signingSetup(true, { ...KEY, exists: false }).ready, false)
   assert.equal(signingSetup(true, null).ready, false)
+})
+
+test('updates come from the releases or a branch; anything else is said while it is typed', () => {
+  for (const ok of ['', 'releases', 'Releases', 'main', 'feature/new-window', 'v2.x']) assert.equal(updateFromProblem(ok), '', ok)
+  for (const bad of ['two words', '-x', '../main', 'a..b', 'a//b', 'a/', 'a.lock', 'https://example.com']) {
+    assert.notEqual(updateFromProblem(bad), '', bad)
+  }
+})
+
+test('the switch shows what is followed, also while the setting is empty', () => {
+  assert.deepEqual(followed('', ''), { branch: false, name: '' })
+  assert.deepEqual(followed('', 'main'), { branch: true, name: 'main' })
+  assert.deepEqual(followed('releases', 'main'), { branch: false, name: '' })
+  assert.deepEqual(followed('feature/x', 'releases'), { branch: true, name: 'feature/x' })
+})
+
+test('the button names a branch once', () => {
+  assert.deepEqual(fromTo({ current: 'main 1a2b3c4', latest: 'main 5d6e7f8' }), ['main 1a2b3c4', '5d6e7f8'])
+  assert.deepEqual(fromTo({ current: 'main 1a2b3c4', latest: 'dev 5d6e7f8' }), ['main 1a2b3c4', 'dev 5d6e7f8'])
+  assert.deepEqual(fromTo({ current: '0.3.1', latest: 'main 5d6e7f8' }), ['0.3.1', 'main 5d6e7f8'])
+  assert.deepEqual(fromTo({ current: 'main 1a2b3c4', latest: '0.4.0' }), ['main 1a2b3c4', '0.4.0'])
+})
+
+test('only a newer build is offered, in the words the engine gave it', () => {
+  assert.equal(offered({ newer: false, current: '0.3.1', latest: '0.3.1', url: '' }), null)
+  assert.equal(offered({}), null)
+  assert.deepEqual(offered({ newer: true, current: '0.3.1', latest: 'main 1a2b3c4', url: 'u' }),
+    { current: '0.3.1', latest: 'main 1a2b3c4', url: 'u', source: false })
+  assert.equal(offered({ newer: true, current: 'main 1', latest: 'main 2', url: 'u', source: true }).source, true)
 })

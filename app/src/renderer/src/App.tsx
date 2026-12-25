@@ -94,7 +94,7 @@ export default function App(): JSX.Element {
         captureTour()
         return
       }
-      if (useApp.getState().settings.check_updates !== false) useApp.getState().checkAppUpdate()
+      void useApp.getState().checkAppUpdate()
       // seeding is remembered: the seed run starts when a project is set to seed, torrents are allowed and Force
       // stop is not on
       void startSeeding()

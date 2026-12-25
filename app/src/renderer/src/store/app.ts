@@ -8,6 +8,7 @@ import { anotherRun, restartSchedules } from './schedule'
 import { autoOutcome, madeAt, nextBackup } from './backups'
 import { windowStorage } from './folds'
 import { closeWelcome, welcomeAtStart } from './welcome'
+import { AppUpdate, offered, UPDATE_KEYS } from './updateFrom'
 import { PublisherChange, ReleaseView, settled, withoutPrompt } from './publisher'
 import type { ExportType, HostKeys, PrivateChange, PrivatePart } from './privateFiles'
 import {
@@ -216,7 +217,9 @@ interface State {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   setResult: (kind: string, data: any) => void
   // a newer DeltaPatcher, when one is out (the sidebar offers it)
-  appUpdate: { current: string; latest: string; url: string } | null
+  appUpdate: AppUpdate | null
+  // where the last check looked: 'releases', or a branch ('' before the first)
+  updatesFrom: string
   checkAppUpdate: () => Promise<void>
   installAppUpdate: () => Promise<void>
   // the release served on this computer (Release, "This computer"): it keeps running whichever page is shown
@@ -339,6 +342,7 @@ async function flushSettings(log: (t: string, s?: Style) => void): Promise<void>
     flushSettings(log)
   }
   if (r.ok) void seedSettingsChanged(Object.keys(batch))
+  if (r.ok && Object.keys(batch).some((k) => UPDATE_KEYS.includes(k))) void useApp.getState().checkAppUpdate()
 }
 
 // every change typed so far saved (before another project is shown)
@@ -415,6 +419,7 @@ export const useApp = create<State>((set, get) => {
     results: {},
     serving: null,
     appUpdate: null,
+    updatesFrom: '',
     projects: [],
     project: '',
     parallel: 3,
@@ -443,13 +448,15 @@ export const useApp = create<State>((set, get) => {
       if (kept?.update) resultsOf.set(file, { ...kept, update: withoutPrompt(kept.update) })
     },
 
-    // GitHub's newest release against this version, by number; quiet, and nothing when offline
+    // what update_from names (the releases, or a branch) against this copy, as the engine sees it; quiet, and
+    // nothing changes when offline. Turned off (check_updates), nothing is asked and nothing offered
     checkAppUpdate: async () => {
       if (get().stopped) return
+      const from = get().settings.update_from
+      if (get().settings.check_updates === false) return set({ appUpdate: null })
       const r = await get().run('', ['self-update', '--check'], { quiet: true })
-      if (r.ok && r.data.newer) {
-        set({ appUpdate: { current: String(r.data.current), latest: String(r.data.latest), url: String(r.data.url) } })
-      }
+      // the answer for a setting changed since is not shown: that change asks again
+      if (r.ok && get().settings.update_from === from) set({ appUpdate: offered(r.data), updatesFrom: String(r.data.from ?? '') })
     },
 
     // download the new version's file for this system and hand it to the main process, which installs it and
@@ -457,6 +464,21 @@ export const useApp = create<State>((set, get) => {
     installAppUpdate: async () => {
       const u = get().appUpdate
       if (!u || get().stopped) return
+      if (u.source) {
+        const go = await ask.confirm(
+          `Update to ${u.latest}?`,
+          `You have ${u.current}. This copy runs from source: git brings it to the newest commit, and changes nothing ` +
+            'when files here were edited or another branch is checked out.',
+          'Update'
+        )
+        if (!go) return
+        const r = await get().run(`Update DeltaPatcher to ${u.latest}`, ['self-update'])
+        if (!r.ok) return void (await ask.info('DeltaPatcher was not updated', String(r.message ?? 'git gave no reason.')))
+        set({ appUpdate: null })
+        const then = Array.isArray(r.data.then) ? r.data.then.map(String) : []
+        await ask.info(`Updated to ${String(r.data.updated)}`, ['Close DeltaPatcher, then build and start it again.', ...then].join('\n'))
+        return
+      }
       const info = await window.api.info()
       if (info.install === 'zip' || info.install === 'portable' || info.install === 'none') {
         const how = info.install === 'zip' ? 'it runs from the zip' : info.install === 'portable' ? 'it is the portable program' : 'it runs from source'

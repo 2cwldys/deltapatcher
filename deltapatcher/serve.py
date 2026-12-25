@@ -63,20 +63,31 @@ def make_handler(root, quiet=True):
                 http.server.BaseHTTPRequestHandler.log_message(self, fmt, *args)
 
         def _resolve(self):
+            """The file a request is for, always one inside the store; None for anything else."""
+            parts = self._wanted()
+            if parts is None:
+                return None
+            full = os.path.normpath(os.path.join(root, *parts))
+            if not full.startswith(os.path.join(root, "")):
+                return None
+            return full
+
+        def _wanted(self):
+            """The path of what a request asks for, in the store, part by part; None for what is not served."""
             path = self.path.split("?", 1)[0].split("#", 1)[0]
             parts = [p for p in path.split("/") if p]
             if len(parts) == 2 and parts[0] == PARTS_DIR and HEX64.match(parts[1]):
                 # a parts index; before the web seed's path, so a torrent named "parts" never hides one
-                return os.path.join(root, PARTS_DIR, parts[1])
+                return parts
             if len(parts) > 1 and parts[0] == current_name():
                 parts = parts[1:]                 # the torrent's web seed: <address>/<name>/...
             if len(parts) == 1 and parts[0] in allowed_top:
-                return os.path.join(root, parts[0])
+                return parts
             if len(parts) == 2 and parts[0] in (BLOB_DIR, PARTS_DIR) and HEX64.match(parts[1]):
                 # a blob, or a parts index for a player whose address is the web seed's: <address>/<name>/
-                return os.path.join(root, parts[0], parts[1])
+                return parts
             if len(parts) == 2 and parts[0] == SIG_DIR and parts[1].endswith(".sig") and HEX64.match(parts[1][:-4]):
-                return os.path.join(root, SIG_DIR, parts[1])
+                return parts
             return None   # nothing else is served: no listings, no other files (not the .htaccess either)
 
         def do_HEAD(self):

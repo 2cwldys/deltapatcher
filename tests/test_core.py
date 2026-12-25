@@ -178,6 +178,16 @@ class RoundTrip(TempCase):
             with self.assertRaises(urllib.error.HTTPError, msg=bad):
                 urllib.request.urlopen(base + bad)
 
+    def test_server_never_leaves_the_store(self):
+        """Whatever a request is taken to ask for, a file outside the store is not served."""
+        write(self.p("outside.txt"), b"not in the store")
+        handler = serve.make_handler(self.store)
+        h = handler.__new__(handler)
+        for parts, inside in ((["manifest.json"], True), (["..", "outside.txt"], False), ([self.p("outside.txt")], False),
+                              (["blobs", "..", "..", "outside.txt"], False), ([], False)):
+            h._wanted = lambda parts=parts: parts
+            self.assertEqual(h._resolve() is not None, inside, parts)
+
 
 class Cli(TempCase):
     def test_publish_update_check(self):

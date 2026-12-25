@@ -368,8 +368,9 @@ class Download(Base):
         config.save({"seeds": "%s:%d" % (seed_ip, run.swarm.port)}, b)
         log.clear()
         t0 = time.time()
-        # the race against a slow swarm is SlowSwarm's: here the seed's 350 KB/s may dip on a busy computer
-        with test_ip(update_ip), mock.patch.object(self.S, "RATE_FLOOR", 32 * 1024):
+        # the race against a slow swarm is SlowSwarm's: here a busy computer may take longer than RACE_AFTER for the
+        # seed's 2.5 MB, and the address would rightly send that blob too
+        with test_ip(update_ip), mock.patch.object(self.S, "RACE_AFTER", 600.0):
             rc, ev = run_json(["--project", "B", "update"])
         timing("an update of 4 MB, a seed at 350 KB/s and the address at 400 KB/s at once", time.time() - t0)
         self.assertEqual(rc, 0, ev[-1])

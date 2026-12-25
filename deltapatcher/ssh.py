@@ -19,6 +19,7 @@ import hashlib
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -159,11 +160,20 @@ def fingerprint(key_b64):
 
 
 def scan_host(target, timeout=15):
-    """[(key type, base64 blob, fingerprint)] the host offers, as ssh-keyscan sees them."""
+    """[(key type, base64 blob, fingerprint)] the host offers, as ssh-keyscan sees them. Where ssh-keyscan gets none
+    (Windows' own cannot agree on a key exchange with some servers that its ssh can), ssh itself is asked."""
     r = run([tool("ssh-keyscan"), "-p", str(target.port), "-T", str(timeout), "-t", "ed25519,ecdsa,rsa", target.host],
             timeout=timeout + 10)
+    keys = _host_keys(r.stdout) or _host_keys(_scan_with_ssh(target, timeout))
+    if not keys:
+        raise SshError("%s offered no host key (is SSH listening on port %d?)" % (target.host, target.port))
+    return keys
+
+
+def _host_keys(text):
+    """[(key type, base64 blob, fingerprint)] from known_hosts lines."""
     keys = []
-    for line in r.stdout.splitlines():
+    for line in text.splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         parts = line.split()
@@ -172,9 +182,42 @@ def scan_host(target, timeout=15):
                 keys.append((parts[1], parts[2], fingerprint(parts[2])))
             except (ValueError, TypeError):
                 continue
-    if not keys:
-        raise SshError("%s offered no host key (is SSH listening on port %d?)" % (target.host, target.port))
     return keys
+
+
+SCAN_ALGORITHMS = ("ssh-ed25519", "ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521", "rsa-sha2-512,rsa-sha2-256")
+
+
+def _scan_with_ssh(target, timeout):
+    """The host's keys as known_hosts lines, one connection for each kind of key. ssh writes them into an empty file
+    made for this, never into ours: nothing is trusted here. It offers no login, so every connection ends there."""
+    out = []
+    d = tempfile.mkdtemp(prefix="dp-scan-")
+    try:
+        for i, algorithms in enumerate(SCAN_ALGORITHMS):
+            found = os.path.join(d, "keys%d" % i)
+            run([tool("ssh"), "-p", str(target.port),
+                 "-o", "StrictHostKeyChecking=accept-new", "-o", "UserKnownHostsFile=" + _cfg_path(found),
+                 "-o", "GlobalKnownHostsFile=none", "-o", "UpdateHostKeys=no", "-o", "HostKeyAlgorithms=" + algorithms,
+                 "-o", "ConnectTimeout=%d" % timeout, "-o", "BatchMode=yes", "-o", "PreferredAuthentications=none",
+                 "-o", "LogLevel=ERROR", target.dest(), "exit"], timeout=timeout + 10)
+            if os.path.isfile(found):
+                with open(found, encoding="utf-8", errors="replace") as f:
+                    out.append(f.read())
+            elif i == 0 and not _answers(target, timeout):
+                break
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "\n".join(out)
+
+
+def _answers(target, timeout):
+    """Whether something listens on the host's SSH port."""
+    try:
+        socket.create_connection((target.host, target.port), timeout).close()
+        return True
+    except OSError:
+        return False
 
 
 def known_keys(target):

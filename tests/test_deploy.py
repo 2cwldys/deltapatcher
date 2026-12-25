@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -211,6 +212,32 @@ class SshHelpers(unittest.TestCase):
                             "-rw-******    ? 1000     1000         5012 Dec 24 21:05 /srv/www/game/blobs/" + sha,
                             "drwx******    ? 1000     1000         4096 Dec 24 21:05 /srv/www/game/blobs/" + "ef" * 32])
         self.assertEqual(ssh.parse_ls(text), {sha: 5012})
+
+    def test_scan_host_without_ssh_keyscan(self):
+        blob = "AAAAC3NzaC1lZDI1NTE5AAAAIKeSV0OGJSlDrNFsrbDi6dl5g3cCJmTvO0kAVsXFfAqq"
+        calls = []
+
+        def run(args, timeout=120, **_kw):
+            calls.append(args)
+            if "ssh-keyscan" not in args[0] and "HostKeyAlgorithms=ssh-ed25519" in args:
+                opt = [a for a in args if a.startswith("UserKnownHostsFile=")][0]
+                with open(opt.split("=", 1)[1].strip('"'), "w") as f:
+                    f.write("[h]:22 ssh-ed25519 %s\n" % blob)
+            return mock.Mock(returncode=255, stdout="", stderr="")
+
+        with mock.patch.object(ssh, "run", run), mock.patch.object(ssh, "tool", lambda name: name), \
+                mock.patch.object(ssh, "_answers", return_value=True):
+            self.assertEqual(ssh.scan_host(ssh.Target("h")), [("ssh-ed25519", blob, ssh.fingerprint(blob))])
+        for args in calls[1:]:
+            self.assertIn("BatchMode=yes", args)
+            self.assertIn("PreferredAuthentications=none", args)
+
+    def test_scan_host_that_offers_nothing(self):
+        with mock.patch.object(ssh, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="")), \
+                mock.patch.object(ssh, "tool", lambda name: name), \
+                mock.patch.object(ssh, "_answers", return_value=False):
+            with self.assertRaises(ssh.SshError):
+                ssh.scan_host(ssh.Target("h"))
 
 
 if __name__ == "__main__":

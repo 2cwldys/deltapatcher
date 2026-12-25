@@ -140,6 +140,16 @@ class SelfUpdate(TempCase):
         write(self.p("dl", "deltapatcher-cli-linux-x64.tar.gz"), cli_tar(b"from the archive"))
         self.assertEqual(read(selfupdate.cli_from(self.p("dl", "deltapatcher-cli-linux-x64.tar.gz"))), b"from the archive")
 
+    @unittest.skipIf(os.name == "nt", "Windows has no modes")
+    def test_a_replaced_program_runs_for_whom_the_old_one_did(self):
+        program = self.p("bin", "deltapatcher-cli")
+        write(self.p("dl", "new"), b"new program")
+        for mode in (0o700, 0o750):
+            write(program, b"old program")
+            os.chmod(program, mode)
+            selfupdate.replace_running_program(self.p("dl", "new"), program)
+            self.assertEqual((read(program), os.stat(program).st_mode & 0o777), (b"new program", mode))
+
     def test_the_daily_check_asks_once(self):
         self.gh.publish("9.9.9", {})
         self.assertEqual(selfupdate.cached_check(self.p("cfg")), "9.9.9")

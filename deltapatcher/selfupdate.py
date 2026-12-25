@@ -136,7 +136,7 @@ def replace_running_program(new_file, program=None):
     beside = program + ".new"
     shutil.copyfile(new_file, beside)
     if os.name != "nt":
-        os.chmod(beside, 0o755)
+        shutil.copymode(program, beside)                   # it runs for whoever the program before it ran for
         os.replace(beside, program)
         return
     old = program + ".old"

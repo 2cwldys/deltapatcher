@@ -1,8 +1,13 @@
-"""DeltaPatcher's own updates: is a newer release out, and the file to download for this system.
+"""DeltaPatcher's own updates: is a newer one out, and the file to download for this system.
 
-The releases are the GitHub repository's (REPO). Versions are compared by number (0.2.0 < 0.3.0 < 0.10.0),
-never by file. A downloaded file is checked against the SHA-256 GitHub gives for it, and its size, before
-anything uses it.
+The setting update_from says where they come from: the GitHub repository's (REPO) releases, or the newest build
+of one of its branches. Releases are compared by number (0.2.0 < 0.3.0 < 0.10.0), never by file. A branch's builds
+are compared by commit: every build carries the branch and the commit it was made from (_build.py, written by
+tools/stamp_build.py), and GitHub says which of two commits is ahead. offer() is the one place that decides.
+A downloaded file is checked against the SHA-256 GitHub gives for it, and its size, before anything uses it.
+
+A branch's newest build is a pre-release tagged branch-<name> (tools/publish_branch.py makes it), which "latest
+release" never means. Its text says the branch, the commit and the version.
 
 What each system gets:
     the app, Windows        DeltaPatcher-<version>-setup.exe   (run it: it installs over the old one)
@@ -10,6 +15,7 @@ What each system gets:
     the app, Linux          DeltaPatcher-<version>.AppImage    (it replaces the old AppImage)
     the app, macOS          DeltaPatcher-<version>-arm64.dmg   (opened: the app is dragged over the old one)
     the command line        deltapatcher-<version>-cli-windows-x64.exe, -linux-x64.tar.gz, -macos-arm64.tar.gz
+A branch's files say which build they are after the version: DeltaPatcher-<version>-main-1a2b3c4-setup.exe.
 """
 
 import hashlib
@@ -23,6 +29,7 @@ import tarfile
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import REPO, USER_AGENT, __version__
@@ -30,10 +37,63 @@ from . import REPO, USER_AGENT, __version__
 API = os.environ.get("DELTAPATCHER_UPDATE_API", "https://api.github.com")      # tests point it elsewhere
 CHECK_FILE = "update-check.json"
 CHECK_EVERY = 24 * 3600
+RELEASES = "releases"           # update_from: the releases, not a branch
+BRANCH_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
+COMMIT_ID = re.compile(r"^[0-9a-f]{40}$")
 
 
 class UpdateCheckError(Exception):
     pass
+
+
+def _stamp():
+    """(branch, commit) this program was built from, each '' when not known. Only a built program has them: a
+    _build.py left in the repository by a build says nothing about the source beside it."""
+    if not getattr(sys, "frozen", False):
+        return "", ""
+    try:
+        from . import _build
+    except ImportError:
+        return "", ""
+    branch, commit = str(_build.BRANCH), str(_build.COMMIT)
+    if not COMMIT_ID.match(commit):
+        return "", ""
+    return (branch if branch_problem(branch) == "" else ""), commit
+
+
+def branch_problem(name):
+    """Why `name` cannot be a branch to update from; '' when it can."""
+    if not BRANCH_NAME.match(name) or ".." in name or "//" in name or "/." in name or name.endswith(("/", ".", ".lock")):
+        return "a branch's name: letters, digits and . _ - / only, such as main"
+    return ""
+
+
+def setting(text):
+    """update_from as it is used: '' (what this copy was built from), 'releases', or a branch's name. ValueError
+    when it is none of them."""
+    text = str(text or "").strip()
+    if text.lower() == RELEASES:
+        return RELEASES
+    if text and branch_problem(text):
+        raise ValueError("%s, %s, or empty" % (RELEASES, branch_problem(text)))
+    return text
+
+
+def branch_slug(branch):
+    """The branch's name as it stands in a tag and in file names: feature/x is feature-x."""
+    return re.sub(r"[^A-Za-z0-9._]+", "-", branch)
+
+
+def branch_tag(branch):
+    return "branch-" + branch_slug(branch)
+
+
+def build_label(branch, commit):
+    """What a branch build's files say after the version: main-1a2b3c4."""
+    return "%s-%s" % (branch_slug(branch), commit[:7])
+
+
+BRANCH, COMMIT = _stamp()
 
 
 def numbers(version):
@@ -54,10 +114,9 @@ def system():
     return name, {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(machine, machine)
 
 
-def latest(timeout=15):
-    """The newest release: {version, tag, url, notes, assets: [{name, url, size, sha256}]}, or None when the
-    repository has no release yet."""
-    req = urllib.request.Request("%s/repos/%s/releases/latest" % (API, REPO),
+def _ask(what, timeout):
+    """GitHub's answer about the repository, or None when it has no such thing."""
+    req = urllib.request.Request("%s/repos/%s/%s" % (API, REPO, what),
                                  headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -68,6 +127,12 @@ def latest(timeout=15):
         raise UpdateCheckError("GitHub answered %d %s" % (e.code, e.reason))
     except (OSError, ValueError) as e:
         raise UpdateCheckError("could not ask GitHub: %s" % e)
+    if not isinstance(doc, dict):
+        raise UpdateCheckError("GitHub's answer was not understood")
+    return doc
+
+
+def _release(doc):
     assets = []
     for a in doc.get("assets") or []:
         digest = str(a.get("digest") or "")
@@ -75,24 +140,136 @@ def latest(timeout=15):
                        "sha256": digest[7:] if digest.startswith("sha256:") else ""})
     tag = str(doc.get("tag_name") or "")
     return {"version": tag.lstrip("v"), "tag": tag, "url": doc.get("html_url", ""), "notes": doc.get("body") or "",
-            "assets": assets}
+            "assets": assets, "branch": "", "commit": "", "label": ""}
 
 
-def pick(assets, kind, version=None):
-    """The asset for `kind`: 'cli', or the app as 'setup', 'zip', 'appimage' or 'dmg'; None when the release
-    has none for this system."""
+def latest(timeout=15):
+    """The newest release: {version, tag, url, notes, assets: [{name, url, size, sha256}], branch, commit, label}
+    (the last three are a branch build's, '' here), or None when the repository has no release yet."""
+    doc = _ask("releases/latest", timeout)
+    return _release(doc) if doc else None
+
+
+def build_facts(text):
+    """{Branch, Commit, Version, Run} from the text of a branch's pre-release: the first line of each."""
+    facts = {}
+    for key, value in re.findall(r"(?m)^(Branch|Commit|Version|Run): (\S+)\s*$", str(text or "")):
+        facts.setdefault(key, value)
+    return facts
+
+
+def latest_build(branch, timeout=15):
+    """The branch's newest build, like latest() gives a release, or None when none is published."""
+    doc = _ask("releases/tags/" + urllib.parse.quote(branch_tag(branch), safe=""), timeout)
+    if not doc:
+        return None
+    found, facts = _release(doc), build_facts(doc.get("body"))
+    if facts.get("Branch") != branch:                       # another branch's name makes the same tag
+        return None
+    commit, version = facts.get("Commit", ""), facts.get("Version", "")
+    if not COMMIT_ID.match(commit) or not re.match(r"^\d+\.\d+\.\d+$", version):
+        raise UpdateCheckError("the build of %s does not say which commit it is" % branch)
+    found.update(version=version, branch=branch, commit=commit, label=build_label(branch, commit))
+    return found
+
+
+def relation(base, head, timeout=15):
+    """How the commit `head` stands to `base` (a commit or a tag): 'identical', 'ahead', 'behind' or 'diverged'; ''
+    when GitHub does not have one of them. The second page leaves out the list of changed files."""
+    doc = _ask("compare/%s...%s?per_page=1&page=2" % (urllib.parse.quote(base, safe=""), urllib.parse.quote(head, safe="")),
+               timeout)
+    return str(doc.get("status") or "") if doc else ""
+
+
+def is_branch_build(timeout=15):
+    """Whether this program is a branch's build rather than a release. A release's files come from a build of main
+    too, so the branch alone does not say it: a commit its own version's release tag contains is that release."""
+    return bool(BRANCH and COMMIT) and relation("v" + __version__, COMMIT, timeout) not in ("identical", "behind")
+
+
+def named(branch, commit, version):
+    """A build in a few characters: 'main 1a2b3c4', or a release's version."""
+    return "%s %s" % (branch, commit[:7]) if branch and commit else version
+
+
+def offer(update_from="", timeout=15):
+    """What update_from ('' , 'releases' or a branch) offers this copy:
+
+        newer     whether there is something to update to
+        current   this copy, and
+        latest    the newest one ('' when there is none), in words: '0.3.1', 'main 1a2b3c4'
+        why       when nothing is offered although something else is out: the reason
+        from      where it looked: 'releases' or the branch
+        url, notes, found (latest()'s or latest_build()'s answer), source (this copy is a git clone, updated by git)
+    """
+    from . import sourcecopy
+    chosen = setting(update_from)
+    if chosen not in ("", RELEASES) and sourcecopy.root():
+        return sourcecopy.offer(chosen, timeout)
+    own_branch = is_branch_build(timeout) if chosen in ("", RELEASES) else False
+    if chosen == "" and own_branch:
+        answer = _branch_offer(BRANCH, timeout)
+        if answer["found"] and not answer["unknown"]:
+            return answer
+    elif chosen not in ("", RELEASES):
+        return _branch_offer(chosen, timeout)
+    found = latest(timeout)
+    out = _answer(RELEASES, found, named(BRANCH if own_branch else "", COMMIT, __version__))
+    if found:
+        out["newer"] = is_newer(found["version"])
+        if own_branch and chosen == RELEASES and not out["newer"]:
+            # from a branch back to the releases: the same number is the release this build came after; a lower one
+            # would be a step back
+            if numbers(found["version"]) == numbers(__version__):
+                out["newer"] = True
+            else:
+                out["why"] = ("this build of %s is %s, and the newest release is %s: the next release from %s on is offered"
+                              % (BRANCH, __version__, found["version"], __version__))
+    return out
+
+
+def _answer(where, found, current):
+    return {"from": where, "found": found, "current": current, "newer": False, "why": "", "source": False, "unknown": False,
+            "latest": named(found["branch"], found["commit"], found["version"]) if found else "",
+            "url": found["url"] if found else "", "notes": found["notes"] if found else ""}
+
+
+def _branch_offer(branch, timeout):
+    """The branch's newest build against this copy. unknown: this copy's commit is not on GitHub."""
+    found = latest_build(branch, timeout)
+    out = _answer(branch, found, named(BRANCH, COMMIT, __version__))
+    if not found:
+        out["why"] = "no build of the branch %s is published" % branch
+    elif COMMIT == found["commit"]:
+        pass
+    elif not COMMIT or (BRANCH and BRANCH != branch):       # not known what this is, or another branch: take it
+        out["newer"] = True
+    else:
+        how = relation(COMMIT, found["commit"], timeout)
+        out["newer"] = how in ("ahead", "diverged")
+        if how == "behind":
+            out["why"] = "this copy already has everything in the newest build of %s" % branch
+        elif not how:
+            out["unknown"] = True
+            out["why"] = "this copy was built from a commit that is not on GitHub"
+    return out
+
+
+def pick(assets, kind, version=None, label=""):
+    """The asset for `kind`: 'cli', or the app as 'setup', 'zip', 'appimage' or 'dmg'; None when there is none for
+    this system. version and label: the release's own, so only its own files count (no version: any)."""
     name, arch = system()
+    number = (re.escape(version) if version else r"\d+\.\d+\.\d+") + (re.escape("-" + label) if label else "")
     wanted = {
-        "cli": (r"deltapatcher-[\d.]+-cli-%s-%s%s" % (name, arch, r"\.exe" if name == "windows" else r"\.tar\.gz"),),
-        "setup": (r"DeltaPatcher-[\d.]+-setup\.exe",),
-        "zip": (r"DeltaPatcher-[\d.]+-windows-%s\.zip" % arch,),
-        "appimage": (r"DeltaPatcher-[\d.]+\.AppImage",),
-        "dmg": (r"DeltaPatcher-[\d.]+-%s\.dmg" % arch,),
+        "cli": r"deltapatcher-%s-cli-%s-%s%s" % (number, name, arch, r"\.exe" if name == "windows" else r"\.tar\.gz"),
+        "setup": r"DeltaPatcher-%s-setup\.exe" % number,
+        "zip": r"DeltaPatcher-%s-windows-%s\.zip" % (number, arch),
+        "appimage": r"DeltaPatcher-%s\.AppImage" % number,
+        "dmg": r"DeltaPatcher-%s-%s\.dmg" % (number, arch),
     }[kind]
     for a in assets:
-        for w in wanted:
-            if re.match("^" + w + "$", a["name"]):
-                return a
+        if re.match("^" + wanted + "$", a["name"]):
+            return a
     return None
 
 
@@ -173,28 +350,30 @@ def cli_from(downloaded):
     return out
 
 
-def cached_check(folder, enabled=True, timeout=4):
-    """The newest version, asked of GitHub at most once a day (the answer is kept in `folder`); '' when
+def cached_check(folder, enabled=True, update_from="", timeout=4):
+    """{current, latest} when a newer DeltaPatcher is out, in offer()'s words, asked at most once a day (the answer is
+    kept in `folder`; another setting, or another build of DeltaPatcher, asks again); None when there is none, or
     unknown, switched off or offline. Never raises: a notice must not stop anything."""
     if not enabled:
-        return ""
+        return None
     path = os.path.join(folder, CHECK_FILE)
+    about = {"from": str(update_from or ""), "build": "%s %s" % (__version__, COMMIT)}
     try:
         with open(path, "r", encoding="utf-8") as f:
             kept = json.load(f)
-        if time.time() - float(kept.get("checked", 0)) < CHECK_EVERY:
-            return str(kept.get("latest") or "")
-    except (OSError, ValueError):
+        if time.time() - float(kept.get("checked", 0)) < CHECK_EVERY and all(kept.get(k) == v for k, v in about.items()):
+            return {"current": str(kept["current"]), "latest": str(kept["latest"])} if kept.get("newer") else None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
         pass
     try:
-        found = latest(timeout=timeout)
-        version = found["version"] if found else ""
-    except UpdateCheckError:
-        return ""
+        found = offer(update_from, timeout=timeout)
+    except (UpdateCheckError, ValueError):
+        return None
     try:
         os.makedirs(folder, exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"checked": time.time(), "latest": version}, f)
+            json.dump(dict(about, checked=time.time(), newer=found["newer"], current=found["current"],
+                           latest=found["latest"]), f)
     except OSError:
         pass
-    return version
+    return {"current": found["current"], "latest": found["latest"]} if found["newer"] else None

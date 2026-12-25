@@ -362,14 +362,16 @@ CHOICES = [
 
 
 def newer_out(cfg):
-    """A newer DeltaPatcher's version, asked of GitHub at most once a day; '' when none (or not a terminal)."""
+    """A newer DeltaPatcher, in words ('0.4.0', 'main 1a2b3c4'), asked of GitHub at most once a day; '' when none (or
+    not a terminal)."""
     try:
         if not sys.stdout.isatty():
             return ""
     except (AttributeError, ValueError):
         return ""
-    newest = selfupdate.cached_check(os.path.dirname(config.path()), enabled=cfg["check_updates"])
-    return newest if selfupdate.is_newer(newest) else ""
+    out = selfupdate.cached_check(os.path.dirname(config.path()), enabled=cfg["check_updates"],
+                                  update_from=cfg["update_from"])
+    return out["latest"] if out else ""
 
 
 def run_menu(project=None):

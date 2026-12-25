@@ -45,7 +45,7 @@ import time
 import traceback
 
 from . import (APP_NAME, __version__, backup, client, config, deploy, logs, presets, projects, publish, publisher,
-               selfupdate, serve, signing, ssh, stats, torrent)
+               selfupdate, serve, signing, sourcecopy, ssh, stats, torrent)
 from .color import enable as color_enable
 from .color import paint, plain
 from .manifest import MANIFEST_NAME, Manifest, ManifestError
@@ -587,30 +587,34 @@ def cmd_release(a, cfg):
 
 
 def cmd_self_update(a, cfg):
-    """Is a newer DeltaPatcher out; and, unless --check, put it in place (the command line) or download it
-    (--app: the app's file for this system, for the app to install)."""
+    """Is a newer DeltaPatcher out, where update_from says to look; and, unless --check, put it in place (the command
+    line, or a git clone) or download it (--app: the app's file for this system, for the app to install)."""
     try:
-        found = selfupdate.latest()
+        out = selfupdate.offer(cfg["update_from"])
     except selfupdate.UpdateCheckError as e:
         raise CliError(str(e), "offline")
-    if not found:
-        say("No release of DeltaPatcher is published yet.")
-        return {"current": __version__, "latest": "", "newer": False}
-    newer = selfupdate.is_newer(found["version"])
-    data = {"current": __version__, "latest": found["version"], "newer": newer, "url": found["url"],
-            "notes": found["notes"]}
-    if not newer:
-        say("DeltaPatcher %s is the newest." % __version__, "ok")
+    found = out.pop("found")
+    out.pop("unknown")
+    data = out
+    if not data["newer"]:
+        if data["why"]:
+            say("Nothing to update: %s." % data["why"])
+        elif not data["latest"]:
+            say("No release of DeltaPatcher is published yet.")
+        else:
+            say("DeltaPatcher %s is the newest." % data["current"], "ok")
         return data
-    say("DeltaPatcher %s is out (you have %s): %s" % (found["version"], __version__, paint(found["url"], "code")), "head")
+    say("DeltaPatcher %s is out (you have %s): %s" % (data["latest"], data["current"], paint(data["url"], "code")), "head")
     if a.check:
         data["exit"] = 2
         return data
+    if data["source"]:
+        return dict(data, **update_clone(data["from"]))
     kind = a.app or "cli"
     if kind == "cli" and not getattr(sys, "frozen", False):
         raise CliError("this DeltaPatcher runs from source (Python): update it with git pull, or pip install -U",
                        "from-source")
-    asset = selfupdate.pick(found["assets"], kind)
+    asset = selfupdate.pick(found["assets"], kind, found["version"], found["label"])
     if not asset:
         raise CliError("the release has no %s for this system: download it from %s"
                        % ("app" if a.app else "command line", found["url"]), "no-asset")
@@ -620,12 +624,24 @@ def cmd_self_update(a, cfg):
         data["file"] = path
         if kind == "cli":
             selfupdate.replace_running_program(selfupdate.cli_from(path))
-            say("Updated to %s: the next start runs it." % found["version"], "ok")
+            say("Updated to %s: the next start runs it." % data["latest"], "ok")
         else:
             say("Downloaded %s" % path, "ok")
     except selfupdate.UpdateCheckError as e:
         raise CliError(str(e), "download-failed")
     return data
+
+
+def update_clone(branch):
+    """This git clone brought to the branch's newest commit; what else to run is said, never run."""
+    try:
+        done = sourcecopy.update(branch)
+    except sourcecopy.SourceCopyError as e:
+        raise CliError(str(e), "from-source")
+    say("Updated to %s: the next start runs it." % done["current"], "ok")
+    for line in done["then"]:
+        say(line, "warn")
+    return {"updated": done["current"], "then": done["then"]}
 
 
 def update_notice(cfg):
@@ -635,10 +651,11 @@ def update_notice(cfg):
             return
     except (AttributeError, ValueError):
         return
-    newest = selfupdate.cached_check(os.path.dirname(config.path()), enabled=cfg["check_updates"])
-    if selfupdate.is_newer(newest):
-        say("DeltaPatcher %s is out (you have %s):  %s" % (newest, __version__, paint(prog_name() + " self-update", "code")),
-            "warn")
+    out = selfupdate.cached_check(os.path.dirname(config.path()), enabled=cfg["check_updates"],
+                                  update_from=cfg["update_from"])
+    if out:
+        say("DeltaPatcher %s is out (you have %s):  %s" % (out["latest"], out["current"],
+                                                           paint(prog_name() + " self-update", "code")), "warn")
 
 
 def cmd_serve(a, cfg):
@@ -1472,6 +1489,11 @@ def cmd_config(a, cfg):
                 raise CliError("there is no setting %r" % k, "no-such-setting")
             if k == "torrents" and v.strip().lower() not in config.CHOICES["torrents"]:
                 raise CliError("torrents: allow or refuse", "bad-setting")
+            if k == "update_from":
+                try:
+                    selfupdate.setting(v)
+                except ValueError as e:
+                    raise CliError("update_from: %s" % e, "bad-setting")
             changes[k] = config._convert(k, v)
         if changes.get("title"):
             changes["title"] = projects.check_name(changes["title"], project)
@@ -2445,7 +2467,10 @@ def cmd_wiki(a, cfg):
 def cmd_version(a, cfg):
     if not OUT.json:
         print("%s %s" % (APP_NAME, __version__))
-    data = {"name": APP_NAME, "version": __version__, "can_sign": signing.can_sign()}
+        if selfupdate.COMMIT:
+            print("Built from %scommit %s" % (selfupdate.BRANCH + ", " if selfupdate.BRANCH else "", selfupdate.COMMIT[:7]))
+    data = {"name": APP_NAME, "version": __version__, "branch": selfupdate.BRANCH, "commit": selfupdate.COMMIT,
+            "can_sign": signing.can_sign()}
     if getattr(a, "torrent", False):
         # only here is libtorrent loaded: a plain version, and every project not shared by torrent, never loads it
         if torrent.refused(cfg):
@@ -2712,7 +2737,8 @@ def build_parser():
 
     sub.add_parser("menu", help="plain questions instead of commands: release, set up where releases go, update a folder")
 
-    s = sub.add_parser("self-update", help="update DeltaPatcher itself to the newest release")
+    s = sub.add_parser("self-update", help="update DeltaPatcher itself: to the newest release, or a "
+                                            "branch's newest build (the setting update_from)")
     s.add_argument("--check", action="store_true", help="only say whether a newer version is out (exit 2 when it is)")
     s.add_argument("--app", choices=("setup", "zip", "appimage", "dmg"),
                    help="download the app's file for this system instead (the app's own updater uses it)")

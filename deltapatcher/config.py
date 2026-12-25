@@ -155,6 +155,9 @@ SCHEMA = [
                                            "installed copy can: one run from source cannot."),
     ("window", "check_updates", True, "Look for a newer DeltaPatcher once a day and say so (yes/no). Nothing is "
                                       "downloaded without asking."),
+    ("window", "update_from", "", "Where newer DeltaPatchers come from. releases: the releases only. A branch's name, "
+                                  "such as main: the newest build of that branch, which is newer than a release and less "
+                                  "tested. Empty: what this copy was built from, a release or a branch."),
     ("general", "parallel_updates", 3, "How many projects Update all updates at the same time."),
     ("general", "check_every_hours", 1, "The window checks every project for an update when it starts, and again every "
                                         "this many hours while it runs (0: only when it starts). A check changes nothing "
@@ -274,6 +277,12 @@ def _convert(key, raw):
         return "allow" if raw.lower() == "allow" else "refuse"
     if raw == "":
         return default
+    if key == "update_from":
+        from . import selfupdate
+        try:
+            return selfupdate.setting(raw)
+        except ValueError:
+            return selfupdate.RELEASES                      # not a branch's name: never a guess at one
     if key in CHOICES:
         return raw.lower() if raw.lower() in CHOICES[key] else default
     if isinstance(default, bool):

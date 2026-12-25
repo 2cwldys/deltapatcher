@@ -5,11 +5,11 @@
 dist/release/ then holds, for this system:
     DeltaPatcher-<version>-...                        the app: setup .exe and .zip (Windows), .AppImage and
                                                       .tar.gz (Linux), .dmg and .zip (macOS)
-    deltapatcher-cli-windows-x64.exe                  the command line on Windows
-    deltapatcher-cli-<system>-<arch>.tar.gz           the command line on Linux and macOS: deltapatcher-cli
+    deltapatcher-<version>-cli-windows-x64.exe        the command line on Windows
+    deltapatcher-<version>-cli-<system>-<arch>.tar.gz the command line on Linux and macOS: deltapatcher-cli
                                                       inside, runnable as soon as it is unpacked (a download
                                                       of the bare program would lose that)
-The command line's names carry no version; the app's carry the one tools/version.py sets.
+Every name carries the version tools/version.py sets.
 Files another system put there are left alone, so one folder can gather every system's files.
 Each system's files are built on that system; the Builds workflow uploads each one's dist/release/.
 """
@@ -66,7 +66,7 @@ def main():
         if "-%s-" % system in name or (name.startswith("DeltaPatcher-") and name.endswith(UNNAMED[system])):
             os.remove(os.path.join(OUT, name))
 
-    base = "deltapatcher-cli-%s-%s" % (system, arch)
+    base = "deltapatcher-%s-cli-%s-%s" % (version, system, arch)
     if system == "windows":
         names = [base + ".exe"]
         shutil.copy2(cli, os.path.join(OUT, names[0]))

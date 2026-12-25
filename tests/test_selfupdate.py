@@ -95,13 +95,13 @@ class SelfUpdate(TempCase):
 
     def test_the_file_for_each_system(self):
         names = ["DeltaPatcher-0.3.0-setup.exe", "DeltaPatcher-0.3.0-windows-x64.zip", "DeltaPatcher-0.3.0.AppImage",
-                 "DeltaPatcher-0.3.0-arm64.dmg", "DeltaPatcher-0.3.0-arm64-mac.zip", "deltapatcher-cli-windows-x64.exe",
-                 "deltapatcher-cli-linux-x64.tar.gz", "deltapatcher-cli-macos-arm64.tar.gz"]
+                 "DeltaPatcher-0.3.0-arm64.dmg", "DeltaPatcher-0.3.0-arm64-mac.zip", "deltapatcher-0.3.0-cli-windows-x64.exe",
+                 "deltapatcher-0.3.0-cli-linux-x64.tar.gz", "deltapatcher-0.3.0-cli-macos-arm64.tar.gz"]
         assets = [{"name": n} for n in names]
-        cases = {("windows", "x64"): {"cli": "deltapatcher-cli-windows-x64.exe", "setup": "DeltaPatcher-0.3.0-setup.exe",
+        cases = {("windows", "x64"): {"cli": "deltapatcher-0.3.0-cli-windows-x64.exe", "setup": "DeltaPatcher-0.3.0-setup.exe",
                                       "zip": "DeltaPatcher-0.3.0-windows-x64.zip"},
-                 ("linux", "x64"): {"cli": "deltapatcher-cli-linux-x64.tar.gz", "appimage": "DeltaPatcher-0.3.0.AppImage"},
-                 ("macos", "arm64"): {"cli": "deltapatcher-cli-macos-arm64.tar.gz", "dmg": "DeltaPatcher-0.3.0-arm64.dmg"}}
+                 ("linux", "x64"): {"cli": "deltapatcher-0.3.0-cli-linux-x64.tar.gz", "appimage": "DeltaPatcher-0.3.0.AppImage"},
+                 ("macos", "arm64"): {"cli": "deltapatcher-0.3.0-cli-macos-arm64.tar.gz", "dmg": "DeltaPatcher-0.3.0-arm64.dmg"}}
         for sysarch, kinds in cases.items():
             with mock.patch.object(selfupdate, "system", return_value=sysarch):
                 for kind, name in kinds.items():
@@ -111,7 +111,7 @@ class SelfUpdate(TempCase):
 
     def test_latest_and_a_checked_download(self):
         self.assertIsNone(selfupdate.latest())                                 # no release yet
-        self.gh.publish("9.9.9", {"deltapatcher-cli-windows-x64.exe": b"new program"})
+        self.gh.publish("9.9.9", {"deltapatcher-9.9.9-cli-windows-x64.exe": b"new program"})
         found = selfupdate.latest()
         self.assertEqual((found["version"], found["tag"]), ("9.9.9", "v9.9.9"))
         asset = found["assets"][0]
@@ -137,8 +137,8 @@ class SelfUpdate(TempCase):
             self.assertEqual(read(program + ".old"), b"old program")           # Windows: renamed, removed later
             selfupdate.remove_leftover(program)
         self.assertFalse(os.path.exists(program + ".old"))
-        write(self.p("dl", "deltapatcher-cli-linux-x64.tar.gz"), cli_tar(b"from the archive"))
-        self.assertEqual(read(selfupdate.cli_from(self.p("dl", "deltapatcher-cli-linux-x64.tar.gz"))), b"from the archive")
+        write(self.p("dl", "deltapatcher-9.9.9-cli-linux-x64.tar.gz"), cli_tar(b"from the archive"))
+        self.assertEqual(read(selfupdate.cli_from(self.p("dl", "deltapatcher-9.9.9-cli-linux-x64.tar.gz"))), b"from the archive")
 
     @unittest.skipIf(os.name == "nt", "Windows has no modes")
     def test_a_replaced_program_runs_for_whom_the_old_one_did(self):

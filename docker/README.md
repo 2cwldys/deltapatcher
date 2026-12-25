@@ -22,12 +22,13 @@ later: Debian 12, Ubuntu 22.04 and newer, and the images built on them.
 
 ```dockerfile
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
- && curl -fsSL https://github.com/2cwldys/deltapatcher/releases/latest/download/deltapatcher-cli-linux-x64.tar.gz \
+ && v=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/2cwldys/deltapatcher/releases/latest) && v=${v##*/v} \
+ && curl -fsSL "https://github.com/2cwldys/deltapatcher/releases/download/v$v/deltapatcher-$v-cli-linux-x64.tar.gz" \
     | tar -xz -C /usr/local/bin \
  && deltapatcher-cli --no-log version
 ```
 
-`latest/download/` is always the newest release; use `download/v0.3.0/` instead to pin one version. Keep
+The second line asks for the newest release; write ` && v=0.3.1 \` there instead to pin one version. Keep
 `ca-certificates`: it is what https checks against.
 
 **Alpine, ARM, or an older system**: install the Python package instead. Updating needs nothing but Python

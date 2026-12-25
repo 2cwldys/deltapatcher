@@ -9,7 +9,7 @@ What each system gets:
     the app, Windows zip    DeltaPatcher-<version>-windows-x64.zip
     the app, Linux          DeltaPatcher-<version>.AppImage    (it replaces the old AppImage)
     the app, macOS          DeltaPatcher-<version>-arm64.dmg   (opened: the app is dragged over the old one)
-    the command line        deltapatcher-cli-windows-x64.exe, -linux-x64.tar.gz, -macos-arm64.tar.gz
+    the command line        deltapatcher-<version>-cli-windows-x64.exe, -linux-x64.tar.gz, -macos-arm64.tar.gz
 """
 
 import hashlib
@@ -83,7 +83,7 @@ def pick(assets, kind, version=None):
     has none for this system."""
     name, arch = system()
     wanted = {
-        "cli": ("deltapatcher-cli-%s-%s%s" % (name, arch, ".exe" if name == "windows" else ".tar.gz"),),
+        "cli": (r"deltapatcher-[\d.]+-cli-%s-%s%s" % (name, arch, r"\.exe" if name == "windows" else r"\.tar\.gz"),),
         "setup": (r"DeltaPatcher-[\d.]+-setup\.exe",),
         "zip": (r"DeltaPatcher-[\d.]+-windows-%s\.zip" % arch,),
         "appimage": (r"DeltaPatcher-[\d.]+\.AppImage",),
@@ -91,7 +91,7 @@ def pick(assets, kind, version=None):
     }[kind]
     for a in assets:
         for w in wanted:
-            if (kind == "cli" and a["name"] == w) or (kind != "cli" and re.match("^" + w + "$", a["name"])):
+            if re.match("^" + w + "$", a["name"]):
                 return a
     return None
 

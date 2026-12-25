@@ -12,12 +12,13 @@ deltapatcher mcp
 
 ## Connect an assistant
 
-Give your assistant the command line's full path and the word `mcp`.
+Give your assistant the command line's full path and the word `mcp`. In these examples the release's
+`deltapatcher-<version>-cli-windows-x64.exe` is renamed `deltapatcher-cli.exe`, so an update keeps its name.
 
 **Claude Code**, for every project on this computer:
 
 ```
-claude mcp add --scope user deltapatcher -- "C:\Tools\deltapatcher-cli-windows-x64.exe" mcp
+claude mcp add --scope user deltapatcher -- "C:\Tools\deltapatcher-cli.exe" mcp
 ```
 
 **Claude Desktop**: add it to `claude_desktop_config.json` (Settings > Developer > Edit Config), then restart
@@ -26,7 +27,7 @@ Claude Desktop:
 ```json
 {
   "mcpServers": {
-    "deltapatcher": { "command": "C:\\Tools\\deltapatcher-cli-windows-x64.exe", "args": ["mcp"] }
+    "deltapatcher": { "command": "C:\\Tools\\deltapatcher-cli.exe", "args": ["mcp"] }
   }
 }
 ```
@@ -36,7 +37,7 @@ Claude Desktop:
 ```json
 {
   "servers": {
-    "deltapatcher": { "type": "stdio", "command": "C:\\Tools\\deltapatcher-cli-windows-x64.exe", "args": ["mcp"] }
+    "deltapatcher": { "type": "stdio", "command": "C:\\Tools\\deltapatcher-cli.exe", "args": ["mcp"] }
   }
 }
 ```

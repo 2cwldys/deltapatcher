@@ -59,8 +59,8 @@ Releasing a new version of DeltaPatcher is in the README, under For developers.
   `game.example.com` and `203.0.113.10`, never a real person's paths, names or addresses.
 - **Windows, Linux and macOS** all have to work; CI builds and tests all three.
 - **Release file names are an interface.** Self-update finds files by name (`pick()` in
-  `deltapatcher/selfupdate.py`): app files carry the version (`DeltaPatcher-X.Y.Z-setup.exe`), command-line
-  files do not (`deltapatcher-cli-windows-x64.exe`).
+  `deltapatcher/selfupdate.py`), and every one carries the version: `DeltaPatcher-X.Y.Z-setup.exe`,
+  `deltapatcher-X.Y.Z-cli-windows-x64.exe`.
 - **A settings file belongs to its user.** New settings come with defaults; never rewrite or migrate an
   existing file beyond what `config.save()` does.
 - **What an earlier version wrote keeps working.** `tests/test_compat.py` loads the settings, projects,

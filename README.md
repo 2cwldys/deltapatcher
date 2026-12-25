@@ -58,9 +58,9 @@ From the [latest release](https://github.com/2cwldys/deltapatcher/releases):
 
 | | The app | The command line |
 | --- | --- | --- |
-| **Windows** | Installer: `DeltaPatcher-<version>-setup.exe`<br>No install: `...-windows-x64.zip`<br>One file: `...-portable.exe` | `deltapatcher-cli-windows-x64.exe` |
-| **Linux**<br><sub>Ubuntu 22.04+, Debian 12+</sub> | `DeltaPatcher-<version>.AppImage`<br>or `...-linux-x64.tar.gz` | `deltapatcher-cli-linux-x64.tar.gz` |
-| **macOS**<br><sub>Apple silicon</sub> | `DeltaPatcher-<version>-arm64.dmg`<br><sub>The first time: right-click it, then Open.</sub> | `deltapatcher-cli-macos-arm64.tar.gz` |
+| **Windows** | Installer: `DeltaPatcher-<version>-setup.exe`<br>No install: `...-windows-x64.zip`<br>One file: `...-portable.exe` | `deltapatcher-<version>-cli-windows-x64.exe` |
+| **Linux**<br><sub>Ubuntu 22.04+, Debian 12+</sub> | `DeltaPatcher-<version>.AppImage`<br>or `...-linux-x64.tar.gz` | `deltapatcher-<version>-cli-linux-x64.tar.gz` |
+| **macOS**<br><sub>Apple silicon</sub> | `DeltaPatcher-<version>-arm64.dmg`<br><sub>The first time: right-click it, then Open.</sub> | `deltapatcher-<version>-cli-macos-arm64.tar.gz` |
 
 Everything is self-contained. Double-click the command line for a menu of plain questions (`--close`
 makes it close when it is done); on Linux and macOS, unpack it with `tar -xzf` first, and give the AppImage
@@ -165,11 +165,11 @@ not tracked by git.
 
    | System | Files |
    | --- | --- |
-   | Windows | `DeltaPatcher-0.0.0-setup.exe`, `DeltaPatcher-0.0.0-windows-x64.zip`, `DeltaPatcher-0.0.0-portable.exe`, `deltapatcher-cli-windows-x64.exe` |
-   | macOS | `DeltaPatcher-0.0.0-arm64.dmg`, `DeltaPatcher-0.0.0-arm64-mac.zip`, `deltapatcher-cli-macos-arm64.tar.gz` |
-   | Linux | `DeltaPatcher-0.0.0.AppImage`, `DeltaPatcher-0.0.0-linux-x64.tar.gz`, `deltapatcher-cli-linux-x64.tar.gz` |
+   | Windows | `DeltaPatcher-0.0.0-setup.exe`, `DeltaPatcher-0.0.0-windows-x64.zip`, `DeltaPatcher-0.0.0-portable.exe`, `deltapatcher-0.0.0-cli-windows-x64.exe` |
+   | macOS | `DeltaPatcher-0.0.0-arm64.dmg`, `DeltaPatcher-0.0.0-arm64-mac.zip`, `deltapatcher-0.0.0-cli-macos-arm64.tar.gz` |
+   | Linux | `DeltaPatcher-0.0.0.AppImage`, `DeltaPatcher-0.0.0-linux-x64.tar.gz`, `deltapatcher-0.0.0-cli-linux-x64.tar.gz` |
 
-   The app's files carry the version in their names; the command line's do not.
+   Every file carries the version in its name.
 6. **Everyone on an older version is offered it**: the app shows **Update DeltaPatcher**, and the command
    line says `deltapatcher self-update`. They find the files by these names, so keep them as they are.
 7. **Add its compatibility fixture**, so every later version is tested against what this one writes:

@@ -15,14 +15,15 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from helpers import TempCase, read, write  # noqa: E402
+from deltapatcher import selfupdate  # noqa: E402
 import release_files  # noqa: E402  (tools/release_files.py)
 
 
 EVERY_SYSTEM = {
     "windows": ["DeltaPatcher-9.9.9-setup.exe", "DeltaPatcher-9.9.9-windows-x64.zip", "DeltaPatcher-9.9.9-portable.exe",
-                "deltapatcher-cli-windows-x64.exe"],
-    "linux": ["DeltaPatcher-9.9.9.AppImage", "DeltaPatcher-9.9.9-linux-x64.tar.gz", "deltapatcher-cli-linux-x64.tar.gz"],
-    "macos": ["DeltaPatcher-9.9.9-arm64.dmg", "DeltaPatcher-9.9.9-arm64-mac.zip", "deltapatcher-cli-macos-arm64.tar.gz"],
+                "deltapatcher-9.9.9-cli-windows-x64.exe"],
+    "linux": ["DeltaPatcher-9.9.9.AppImage", "DeltaPatcher-9.9.9-linux-x64.tar.gz", "deltapatcher-9.9.9-cli-linux-x64.tar.gz"],
+    "macos": ["DeltaPatcher-9.9.9-arm64.dmg", "DeltaPatcher-9.9.9-arm64-mac.zip", "deltapatcher-9.9.9-cli-macos-arm64.tar.gz"],
 }
 
 
@@ -50,9 +51,10 @@ class ReleaseFiles(TempCase):
         self.assertNotIn(app % "0.0.1", names)                                           # older builds stay out
         for name in others:
             self.assertIn(name, names)                                                   # another system's files stay
-        cli = [n for n in names if n.startswith("deltapatcher-cli-%s-" % system)]
+        cli = [n for n in names if n.startswith("deltapatcher-%s-cli-%s-" % (version, system))]
         self.assertEqual(len(cli), 1)
-        self.assertNotIn(version, cli[0])                                                # no version in its name
+        with mock.patch.object(selfupdate, "system", return_value=(system, cli[0].split(".")[-2 if system == "windows" else -3].split("-")[-1])):
+            self.assertEqual(selfupdate.pick([{"name": n} for n in names], "cli")["name"], cli[0])       # self-update finds it
         if system == "windows":
             self.assertEqual(read(os.path.join(out, cli[0])), b"the command line")
         else:

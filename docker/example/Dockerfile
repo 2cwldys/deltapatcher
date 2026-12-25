@@ -10,12 +10,11 @@ ARG DELTAPATCHER_VERSION=latest
 RUN set -e; \
     apt-get update; \
     apt-get install -y --no-install-recommends ca-certificates curl; \
-    if [ "$DELTAPATCHER_VERSION" = latest ]; then \
-        url=https://github.com/2cwldys/deltapatcher/releases/latest/download/deltapatcher-cli-linux-x64.tar.gz; \
-    else \
-        url=https://github.com/2cwldys/deltapatcher/releases/download/v$DELTAPATCHER_VERSION/deltapatcher-cli-linux-x64.tar.gz; \
+    v=$DELTAPATCHER_VERSION; \
+    if [ "$v" = latest ]; then \
+        v=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/2cwldys/deltapatcher/releases/latest); v=${v##*/v}; \
     fi; \
-    curl -fsSL "$url" | tar -xz -C /usr/local/bin; \
+    curl -fsSL "https://github.com/2cwldys/deltapatcher/releases/download/v$v/deltapatcher-$v-cli-linux-x64.tar.gz" | tar -xz -C /usr/local/bin; \
     apt-get purge -y curl; apt-get autoremove -y; rm -rf /var/lib/apt/lists/*; \
     deltapatcher-cli --no-log version
 

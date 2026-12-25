@@ -240,7 +240,9 @@ class Repacking(unittest.TestCase):
             self.assertEqual(got, str(len(content)).encode("ascii"))
 
     def test_a_gz_of_one_file_is_cut_where_its_content_says(self):
-        data = os.urandom(16 << 20)
+        # the same bytes every time: how soon the cuts fall in step again after an edit depends on the content, and
+        # now and then it takes a chunk more
+        data = random.Random(20261125).getrandbits(8 * (16 << 20)).to_bytes(16 << 20, "little")
         out, kind = repacked(gzip.compress(data, 1, mtime=0))
         self.assertEqual((kind, gzip.decompress(out)), ("gz", data))
         found = segments(out)

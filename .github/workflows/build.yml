@@ -23,6 +23,7 @@ on:
       - "tools/ci_annotate.py"
       - "tools/release_files.py"
       - "tools/stamp_build.py"
+      - "tools/publish_branch.py"
       - ".github/workflows/build.yml"
   pull_request:
     paths:
@@ -37,8 +38,14 @@ on:
       - "tools/ci_annotate.py"
       - "tools/release_files.py"
       - "tools/stamp_build.py"
+      - "tools/publish_branch.py"
       - ".github/workflows/build.yml"
   workflow_dispatch:
+    inputs:
+      follow:
+        description: "Let DeltaPatchers follow this branch (publishes this build as its pre-release)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -134,3 +141,34 @@ jobs:
           name: deltapatcher-${{ runner.os }}
           if-no-files-found: error
           path: dist/release/*
+
+  # The branch's newest build, for the DeltaPatchers that follow the branch: main after every push that built, another
+  # branch when Run workflow is started on it. Only this job may write to the repository, and it runs nothing but
+  # tools/publish_branch.py and gh. One at a time for each branch.
+  publish:
+    name: the branch's build
+    needs: build
+    if: >-
+      github.ref_type == 'branch' && !github.event.repository.fork &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.follow))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: branch-build-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: false
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deltapatcher-*
+          path: files
+          merge-multiple: true
+      - name: publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: python3 tools/publish_branch.py --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --commit "$GITHUB_SHA" --run "$GITHUB_RUN_NUMBER" files

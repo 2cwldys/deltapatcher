@@ -1,7 +1,8 @@
-"""The branch and commit a build is made from, as tools/stamp_build.py writes them."""
+"""A branch's builds: what tools/stamp_build.py writes into one, and how tools/publish_branch.py publishes it."""
 
 import contextlib
 import io
+import json
 import os
 import sys
 import unittest
@@ -12,10 +13,16 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from helpers import TempCase  # noqa: E402
+from helpers import TempCase, write  # noqa: E402
+from deltapatcher import __version__, selfupdate  # noqa: E402
+import publish_branch  # noqa: E402  (tools/publish_branch.py)
 import stamp_build  # noqa: E402  (tools/stamp_build.py)
 
-NEW = "b" * 40
+OLD, NEW = "a" * 40, "b" * 40
+NAMES = ["DeltaPatcher-%s-setup.exe", "DeltaPatcher-%s-windows-x64.zip", "DeltaPatcher-%s-portable.exe",
+         "deltapatcher-%s-cli-windows-x64.exe", "DeltaPatcher-%s.AppImage", "DeltaPatcher-%s-linux-x64.tar.gz",
+         "deltapatcher-%s-cli-linux-x64.tar.gz", "DeltaPatcher-%s-arm64.dmg", "DeltaPatcher-%s-arm64-mac.zip",
+         "deltapatcher-%s-cli-macos-arm64.tar.gz"]
 
 
 class Stamp(TempCase):
@@ -39,6 +46,123 @@ class Stamp(TempCase):
     def test_a_folder_that_is_no_clone(self):
         with mock.patch.object(stamp_build, "ROOT", self.p("unpacked")):
             self.assertEqual(self.stamped(), ("", ""))
+
+
+class FakeGh(object):
+    """gh, for one repository's one pre-release: the calls in order, and what is published after each."""
+
+    def __init__(self, release=None, fail=""):
+        self.release, self.fail, self.calls = release, fail, []
+
+    def names(self):
+        return [a["name"] for a in self.release["assets"]]
+
+    def whole(self):
+        """Whoever asks now is given a whole build: every file its text names is there."""
+        facts = selfupdate.build_facts(self.release["body"])
+        label = selfupdate.build_label(facts["Branch"], facts["Commit"])
+        return all(publish_branch.labelled(n % facts["Version"], facts["Version"], label) in self.names() for n in NAMES)
+
+    def __call__(self, *args):
+        what = "tag" if "PATCH" in args else " ".join(args[:2]) if args[0] == "release" else "look"
+        self.calls.append(what)
+        if what == self.fail:
+            return 1, "", "HTTP 500"
+        if what == "look":
+            return (0, json.dumps(self.release), "") if self.release else (1, "", "gh: Not Found (HTTP 404)")
+        files = [os.path.basename(x) for x in args[3:] if os.path.isfile(x) and not x.endswith(".md")]
+        if "--notes-file" in args:
+            with open(args[args.index("--notes-file") + 1], encoding="utf-8") as f:
+                body = f.read()
+            assert "--prerelease" in args and "--latest=false" in args
+        if what == "release create":
+            self.release = {"body": body, "assets": [{"name": n} for n in files]}
+        elif what == "release upload":
+            self.release["assets"] += [{"name": n} for n in files if n not in self.names()]
+        elif what == "release edit":
+            self.release["body"] = body
+        elif what == "release delete-asset":
+            self.release["assets"] = [a for a in self.release["assets"] if a["name"] != args[3]]
+        if self.release:
+            assert self.whole(), "%s left half a build" % what
+        return 0, "", ""
+
+
+class Publish(TempCase):
+    def publish(self, gh, commit, run, branch="main", leave_out=()):
+        self.runs = getattr(self, "runs", 0) + 1
+        folder = self.p("files-%d" % self.runs)                          # as each run of the workflow has its own
+        for n in NAMES:
+            if n not in leave_out:
+                write(os.path.join(folder, n % __version__), n)
+        out = io.StringIO()
+        with mock.patch.object(publish_branch, "gh", gh), contextlib.redirect_stdout(out):
+            publish_branch.main(["--repo", "o/r", "--branch", branch, "--commit", commit, "--run", str(run), folder])
+        return out.getvalue()
+
+    def test_the_first_and_the_next(self):
+        gh = FakeGh()
+        self.publish(gh, OLD, 1)
+        self.assertEqual(gh.calls, ["look", "release create"])
+        self.publish(gh, NEW, 2)
+        self.assertEqual(gh.calls[2:6], ["look", "release upload", "release edit", "tag"])
+        self.assertEqual(set(gh.calls[6:]), {"release delete-asset"})
+        self.assertEqual(len(gh.names()), len(NAMES))
+        self.assertTrue(all("-main-bbbbbbb" in n for n in gh.names()))
+        # and DeltaPatcher reads it, and finds its file on every system
+        with mock.patch.object(selfupdate, "_ask", return_value=gh.release):
+            found = selfupdate.latest_build("main")
+        self.assertEqual((found["commit"], found["version"]), (NEW, __version__))
+        for system, kinds in ((("windows", "x64"), ("cli", "setup", "zip")), (("linux", "x64"), ("cli", "appimage")),
+                              (("macos", "arm64"), ("cli", "dmg"))):
+            with mock.patch.object(selfupdate, "system", return_value=system):
+                for kind in kinds:
+                    self.assertTrue(selfupdate.pick(found["assets"], kind, found["version"], found["label"]), (system, kind))
+
+    def test_the_same_run_again(self):
+        gh = FakeGh()
+        self.publish(gh, NEW, 2)
+        self.publish(gh, NEW, 2)
+        self.assertEqual(len(gh.names()), len(NAMES))
+
+    def test_an_older_run_changes_nothing(self):
+        gh = FakeGh()
+        self.publish(gh, NEW, 10)
+        self.assertIn("nothing changed", self.publish(gh, OLD, 9))
+        self.assertEqual(gh.calls[2:], ["look"])
+
+    def test_stopped_halfway_the_old_build_stands(self):
+        gh = FakeGh()
+        self.publish(gh, OLD, 1)
+        gh.fail = "release edit"
+        with self.assertRaises(SystemExit):
+            self.publish(gh, NEW, 2)
+        self.assertIn(OLD, gh.release["body"])
+        self.assertTrue(gh.whole())
+        gh.fail = ""
+        self.publish(gh, "c" * 40, 3)                                   # the next run clears what was left
+        self.assertEqual(len(gh.names()), len(NAMES))
+
+    def test_the_tag_alone_is_no_reason_to_fail(self):
+        gh = FakeGh()
+        self.publish(gh, OLD, 1)
+        gh.fail = "tag"
+        self.assertIn("warning", self.publish(gh, NEW, 2))
+        self.assertEqual(len(gh.names()), len(NAMES))
+
+    def test_refused(self):
+        gh = FakeGh()
+        self.publish(gh, OLD, 1, branch="feature/x")
+        for args in (dict(branch="feature-x"), dict(branch="releases"), dict(branch="no good"),
+                     dict(branch="new", leave_out=NAMES[-1:])):                 # the same tag; no macOS build
+            calls = len(gh.calls)
+            g = gh if args["branch"] != "new" else FakeGh()
+            with self.assertRaises(SystemExit):
+                self.publish(g, NEW, 2, **args)
+            self.assertNotIn("release upload", gh.calls[calls:])
+            self.assertNotIn("release create", g.calls[calls:] if g is gh else g.calls)
+        with self.assertRaises(SystemExit):                                     # GitHub down is not "none there"
+            self.publish(FakeGh(fail="look"), NEW, 2)
 
 
 if __name__ == "__main__":

@@ -317,7 +317,7 @@ def fix_permissions(path):
     _owner_only(path)
 
 
-def key_has_passphrase(path):
+def key_is_encrypted(path):
     """True / False, asked of ssh-keygen with an empty passphrase (this program never reads the key)."""
     if not os.path.isfile(path):
         raise SshError("no key at %s" % path)
@@ -456,11 +456,11 @@ def install_key(target, password, timeout=20):
     if not target.user:
         raise SshError("give the user to log in as")
     line = authorized_keys_line(target.key)
-    trusted = set(known_keys(target))
-    if not trusted:
+    confirmed = set(known_keys(target))
+    if not confirmed:
         raise SshError("the server's host key is not trusted yet: check it first (ssh trust)")
     wanted = []
-    for kind, _blob in trusted:
+    for kind, _blob in confirmed:
         wanted += {"ssh-rsa": ["rsa-sha2-512", "rsa-sha2-256", "ssh-rsa"]}.get(kind, [kind])
     try:
         sock = socket.create_connection((target.host, target.port), timeout=timeout)
@@ -477,7 +477,7 @@ def install_key(target, password, timeout=20):
         except paramiko.SSHException as e:
             raise SshError("could not talk SSH with %s: %s" % (target.host, e))
         key = transport.get_remote_server_key()
-        if (key.get_name(), key.get_base64()) not in trusted:
+        if (key.get_name(), key.get_base64()) not in confirmed:
             raise SshError("%s did not show the host key you trusted: nothing was sent (check it again: ssh trust)"
                            % target.host)
         try:

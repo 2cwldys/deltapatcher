@@ -209,18 +209,18 @@ class RoundTrip(Base):
 
 class NeverTheMakersComputer(Base):
     def test_no_folder_login_or_key_path(self):
-        secrets_of_this_computer = {
+        own_settings = {
             "install_dir": self.p("games", "MyMod"), "publish_src": self.p("dev", "MyMod"),
             "store_dir": self.p("stores", "mymod"), "deploy_folder": self.p("www", "mymod"),
             "ssh_host": "203.0.113.10", "ssh_user": "deployer", "ssh_port": 2222,
             "ssh_key": self.p("keys", "id_ed25519"), "remote_root": "/srv/www/mymod",
             "signing_key": self.p("keys", "signing-key.pem"), "sign": True,
         }
-        self.make("Mod", public_url="https://mod.example.com/", **secrets_of_this_computer)
+        self.make("Mod", public_url="https://mod.example.com/", **own_settings)
         rc, ev = run_json(["project", "export", "Mod", "--out", self.p("out", "mod.deltapatch")])
         self.assertEqual(rc, 0, ev[-1])
         text = read(self.p("out", "mod.deltapatch")).decode()
-        for value in secrets_of_this_computer.values():
+        for value in own_settings.values():
             if isinstance(value, str):
                 self.assertNotIn(value, text)
                 self.assertNotIn(value.replace("\\", "\\\\"), text)                       # as JSON would write it

@@ -25,7 +25,7 @@ class Keys(TempCase):
     def test_passphrase_key(self):
         path = self.p("keys", "k_ed25519")
         ssh.generate_key(path, "correct horse battery", "test@here")
-        self.assertTrue(ssh.key_has_passphrase(path))
+        self.assertTrue(ssh.key_is_encrypted(path))
         self.assertEqual(ssh.permission_problems(path), [])
         with self.assertRaises(ssh.SshError):
             ssh.generate_key(path, "x" * 12)          # never overwrites
@@ -55,7 +55,7 @@ class Keys(TempCase):
     def test_no_passphrase_key(self):
         path = self.p("keys", "plain_ed25519")
         ssh.generate_key(path, "")
-        self.assertFalse(ssh.key_has_passphrase(path))
+        self.assertFalse(ssh.key_is_encrypted(path))
 
     def test_known_hosts(self):
         kh = self.p("kh", "known_hosts")

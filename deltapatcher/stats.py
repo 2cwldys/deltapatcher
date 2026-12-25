@@ -565,7 +565,7 @@ def _read_over_sftp(cfg, path, counter):
             raise StatsUnavailable("the private key %s can be read by other accounts (%s): deltapatcher ssh "
                                    "fix-permissions" % (t.key, "; ".join(problems)))
         try:
-            locked = ssh.key_has_passphrase(t.key) and not ssh.agent_has(t.key)
+            locked = ssh.key_is_encrypted(t.key) and not ssh.agent_has(t.key)
         except ssh.SshError:
             locked = False
         if locked:

@@ -46,7 +46,7 @@ class Signed(TempCase):
         write(self.p("src", "a.pk3"), os.urandom(5000))
 
     def pub(self, version, key=None, passphrase="first passphrase"):
-        signer = signing.load_key(key, passphrase if signing.needs_passphrase(key) else None) if key else None
+        signer = signing.load_key(key, passphrase if signing.is_encrypted(key) else None) if key else None
         publish.publish(self.p("src"), self.p("store"), "G", version, signer=signer)
 
     def test_trust_on_first_use_then_only_that_key(self):

@@ -403,7 +403,7 @@ def check_signature(src, raw, state, trust_key, check_only, log, keep=None):
         log("signature checks are off (trust_key = off)")
         return None
     try:
-        trusted = signing.parse_key(trust_key) if trust_key else (
+        known_key = signing.parse_key(trust_key) if trust_key else (
             signing.parse_key(state.publisher_key) if state.publisher_key else None)
     except signing.SignError as e:
         raise UpdateError(str(e))
@@ -411,23 +411,23 @@ def check_signature(src, raw, state, trust_key, check_only, log, keep=None):
     if sig is not None and keep is not None:
         keep.append(sig)
     if sig is None:
-        if trusted is not None:
+        if known_key is not None:
             raise UpdateError("the release is not signed, but this folder trusts publisher key %s: refused"
-                              % signing.fingerprint(trusted))
+                              % signing.fingerprint(known_key))
         log("the release is not signed")
         return None
     try:
         key = signing.check_sig(sig, raw)
     except signing.SignError as e:
         raise UpdateError("the release's signature is refused: %s" % e)
-    if trusted is not None and key != trusted:
+    if known_key is not None and key != known_key:
         raise UpdateError("the release is signed by %s, but this folder trusts %s: refused. If the publisher really "
                           "changed keys, update once with --trust-key and their new key."
-                          % (signing.fingerprint(key), signing.fingerprint(trusted)))
+                          % (signing.fingerprint(key), signing.fingerprint(known_key)))
     text = signing.key_text(key)
     log("signed by publisher key %s" % signing.fingerprint(key))
     if not check_only and state.publisher_key != text:
-        if trusted is None:
+        if known_key is None:
             log("trusting this publisher key from now on (the first signed release seen here)")
         state.publisher_key = text
         state.save()

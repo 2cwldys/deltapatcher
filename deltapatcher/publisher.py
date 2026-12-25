@@ -243,7 +243,7 @@ def same_address(a, b):
     return _address_key(a) == _address_key(b)
 
 
-def trusted_key(trust_key, install=""):
+def project_key(trust_key, install=""):
     """The publisher key a project trusts now ("ed25519:..."): its trust_key, else the one its folder pinned
     from the first signed release it took; '' when it trusts none, or its checks are off."""
     t = str(trust_key or "").strip()
@@ -258,11 +258,11 @@ def trusted_key(trust_key, install=""):
         return ""
 
 
-def current_of(cfg, trusted):
+def current_of(cfg, known_key):
     """A project's details as they are now; its publisher key is the one it trusts."""
     now = {k: str(cfg.get(k) or "").strip() for k in DETAILS}
     now["source_url"] = str(cfg.get("source_url") or "").strip()
-    now["trust_key"] = trusted
+    now["trust_key"] = known_key
     now["torrent"] = torrent.text_of(torrent.info(cfg))
     return now
 
@@ -294,11 +294,11 @@ def _warning(trust, moves, via):
     return "\n".join(lines)
 
 
-def assess(current, offer, accepted=None, signer="", trusted="", via="release"):
+def assess(current, offer, accepted=None, signer="", known_key="", via="release"):
     """What the publisher's details change in a project, or None when nothing: each field the publisher changed
     since the details last accepted (none yet: the project's own) that the project does not have already. An
     address or a key the publisher leaves out is never taken away. via: "release" (a manifest) or "file" (a
-    project file), for the words; signer: the key that signed it ('' unsigned); trusted: the key the project
+    project file), for the words; signer: the key that signed it ('' unsigned); known_key: the key the project
     trusts now. "trust" says whether a new address or key may be applied: signed (by the trusted key), unsigned
     (the project trusts none: asked with a stronger warning) or refused."""
     base = accepted if accepted is not None else current
@@ -315,22 +315,22 @@ def assess(current, offer, accepted=None, signer="", trusted="", via="release"):
     moves = [i["field"] for i in items if i["field"] in MOVES]
     trust = ""
     if moves:
-        trust = "signed" if trusted and signer == trusted else ("refused" if trusted else "unsigned")
+        trust = "signed" if known_key and signer == known_key else ("refused" if known_key else "unsigned")
     words = []
     for i in items:
         if WORDS[i["field"]] not in words:
             words.append(WORDS[i["field"]])
     return {"changes": items, "words": ", ".join(words), "hash": offer_hash(offer), "moves": moves, "trust": trust,
-            "warning": _warning(trust, moves, via) if moves else "", "signer": signer, "trusted": trusted,
+            "warning": _warning(trust, moves, via) if moves else "", "signer": signer, "trusted": known_key,
             "applicable": [i["field"] for i in items if not (trust == "refused" and i["field"] in MOVES)]}
 
 
-def change_of(cfg, obj, signer="", trusted="", via="release", when=""):
+def change_of(cfg, obj, signer="", known_key="", via="release", when=""):
     """What a project object (read_object), made at `when`, changes in a project (cfg: its settings), or None:
     also when it was made before the details the project accepted last."""
     if not has_details(obj) or older(when, accepted_at(cfg)):
         return None
-    return assess(current_of(cfg, trusted), offered(obj), accepted_of(cfg), signer, trusted, via)
+    return assess(current_of(cfg, known_key), offered(obj), accepted_of(cfg), signer, known_key, via)
 
 
 def held(cfg, change):
@@ -338,7 +338,7 @@ def held(cfg, change):
     return bool(change) and change["hash"] == str(cfg.get("publisher_not_now") or "").strip()
 
 
-def apply(project, cfg, obj, change, trusted="", at=""):
+def apply(project, cfg, obj, change, known_key="", at=""):
     """Take what a change applies: the fields it changes (never a refused address or key), and the publisher's
     details, made at `at`, as the ones accepted. Nothing else of the project changes: its folder, its name here
     and every other setting stay. Returns the fields that changed."""
@@ -346,7 +346,7 @@ def apply(project, cfg, obj, change, trusted="", at=""):
     values = {}
     if change:
         values = {i["field"]: i["to"] for i in change["changes"] if i["field"] in change["applicable"]}
-        base = accepted_of(cfg) or current_of(cfg, trusted)
+        base = accepted_of(cfg) or current_of(cfg, known_key)
         for i in change["changes"]:
             if i["field"] not in change["applicable"]:
                 offer[i["field"]] = base.get(i["field"], "")   # refused: asked again once it comes signed
@@ -369,7 +369,7 @@ def match(entry, candidates):
     address and the same publisher key or name, or the same publisher key and name. None when there is none."""
     found = None
     for p, cfg in candidates:
-        key = trusted_key(cfg.get("trust_key"))
+        key = project_key(cfg.get("trust_key"))
         same_key = bool(key) and key == entry.get("trust_key", "")
         same_name = p.title.lower() == entry["title"].lower()
         mine = torrent.info(cfg)

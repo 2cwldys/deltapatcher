@@ -398,27 +398,27 @@ class ProjectFiles(Base):
 class Publisher(Base):
     def test_a_changed_seeds_list_is_asked_like_an_address(self):
         _path, key = self.key()
-        trusted = signing.public_key_text(key)
-        cfg = dict(config.DEFAULTS, source_url="https://game.example.com/mod/", trust_key=trusted, torrent=True,
+        public = signing.public_key_text(key)
+        cfg = dict(config.DEFAULTS, source_url="https://game.example.com/mod/", trust_key=public, torrent=True,
                    torrent_id=TID, torrent_name="mod", seeds="203.0.113.10:6881", follow_publisher=True)
-        obj = {"title": "Mod", "source_url": "https://game.example.com/mod/", "trust_key": trusted,
+        obj = {"title": "Mod", "source_url": "https://game.example.com/mod/", "trust_key": public,
                "torrent": {"id": TID, "name": "mod", "seeds": ["203.0.113.10:6881", "203.0.113.11:6881"]}}
         self.assertEqual(publisher.read_object(obj)["torrent"], obj["torrent"])
         damaged = publisher.read_object(dict(obj, torrent={"id": TID}))                 # not a torrent: passed over
         self.assertNotIn("torrent", damaged)
         self.assertEqual(damaged["source_url"], obj["source_url"])
-        change = publisher.change_of(cfg, obj, trusted, trusted)
+        change = publisher.change_of(cfg, obj, public, public)
         self.assertEqual([i["field"] for i in change["changes"]], ["torrent"])
         self.assertEqual((change["trust"], change["applicable"]), ("signed", ["torrent"]))
         self.assertIn("seeds only if you say yes", change["warning"])
-        refused = publisher.change_of(cfg, obj, "", trusted)
+        refused = publisher.change_of(cfg, obj, "", public)
         self.assertEqual((refused["trust"], refused["applicable"]), ("refused", []))
         p = projects.new("Mod")
         config.save(cfg, p)
-        publisher.apply(p, config.load(p), obj, change, trusted, "2026-11-24T00:00:00Z")
+        publisher.apply(p, config.load(p), obj, change, public, "2026-11-24T00:00:00Z")
         after = config.load(p)
         self.assertEqual((after["seeds"], after["seed"]), ("203.0.113.10:6881, 203.0.113.11:6881", False))
-        self.assertIsNone(publisher.change_of(after, obj, trusted, trusted))
+        self.assertIsNone(publisher.change_of(after, obj, public, public))
         # details with no torrent keep their old name: a Not now answered before torrents existed still holds
         plain = {"description": "x", "source_url": "https://game.example.com/"}
         old = hashlib.sha256(json.dumps({k: str(plain.get(k) or "") for k in
@@ -828,14 +828,14 @@ class WorkFolder(Base):
         self.assertIsNone(session._infohash_or_none(b"not a torrent"))
         self.assertIsNone(session._infohash_or_none(b"d4:infoi1"))
         _path, key = self.key()
-        trusted = signing.public_key_text(key)
+        public = signing.public_key_text(key)
         state = self.p("game", ".deltapatcher")
         write(os.path.join(state, "release", "manifest.json"), b"{}")
         write(os.path.join(state, "release", "release.item"),
               item.make(key, TID, b"\5" * 32, hashlib.sha256(b"{}").hexdigest(), 5))
         write(os.path.join(state, "release", "release.torrent"), b"damaged")
-        s = session.TorrentSource({"id": TID, "name": "only", "seeds": []}, trusted, self.p("game"), {})
-        s.item = item.read(read(os.path.join(state, "release", "release.item")), trusted, TID)
+        s = session.TorrentSource({"id": TID, "name": "only", "seeds": []}, public, self.p("game"), {})
+        s.item = item.read(read(os.path.join(state, "release", "release.item")), public, TID)
         self.assertTrue(s.needs_keep(b"{}"))                                # no MakeError: it is kept again
 
 
@@ -924,9 +924,9 @@ class AddressItem(Base):
         run_json(["--project", "Mod", "publish", "--sign"])
         raw = read(self.p("store", "manifest.json"))
         _path, key = self.key()
-        trusted = signing.public_key_text(key)
+        public = signing.public_key_text(key)
         tinfo = torrent.info(config.load(p))
-        cases = ((b'{"format": 1}', trusted, "another release's (one going up now?)"),
+        cases = ((b'{"format": 1}', public, "another release's (one going up now?)"),
                  (raw, "", "no publisher key signs this release"),
                  (raw, "ed25519:" + base64.b64encode(b"\6" * 32).decode("ascii"), "a release item is refused"))
         for manifest, signer, why in cases:
@@ -938,10 +938,10 @@ class AddressItem(Base):
             self.assertTrue(any(why in x and "everything comes from the address" in x for x in said), (why, said))
         os.remove(self.p("store", "release.item"))
         said = []
-        side = session.AddressTorrent(tinfo, trusted, self.p("game", ".deltapatcher"), {}, log=said.append)
+        side = session.AddressTorrent(tinfo, public, self.p("game", ".deltapatcher"), {}, log=said.append)
         with mock.patch.object(session, "read_torrent", side_effect=AssertionError("libtorrent read it")):
             side.fetch(Source(self.p("store")), {}, self.p("cache"), lambda d, t, l: None, None, raw=raw,
-                       signer=trusted)
+                       signer=public)
         self.assertTrue(any("comes without its release item" in x for x in said), said)
 
 
@@ -1279,8 +1279,8 @@ class LockedFloor(Base):
     def test_an_item_below_what_the_folder_took_meanwhile_is_refused(self):
         from deltapatcher.torrent import session
         _path, key = self.key()
-        trusted = signing.public_key_text(key)
-        src = session.TorrentSource({"id": TID, "name": "only", "seeds": []}, trusted, self.p("game"), {})
+        public = signing.public_key_text(key)
+        src = session.TorrentSource({"id": TID, "name": "only", "seeds": []}, public, self.p("game"), {})
         src.item = mock.Mock(seq=100)
         src.confirm()                                                      # nothing taken yet: it holds
         k = torrent.Kept(self.p("game", ".deltapatcher"), TID)

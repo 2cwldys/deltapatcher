@@ -570,7 +570,7 @@ def known_signing_keys(cfg):
         pass
     path = _text(cfg, "signing_key")
     try:
-        if path and os.path.isfile(path) and signing.can_sign() and not signing.needs_passphrase(path):
+        if path and os.path.isfile(path) and signing.can_sign() and not signing.is_encrypted(path):
             found.add(signing.public_key_text(signing.load_key(path)))
     except signing.SignError:
         pass

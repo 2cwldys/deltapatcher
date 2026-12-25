@@ -167,7 +167,7 @@ class Seeded(object):
     def key(self, own=None):
         """The publisher key the project trusts: its trust_key, else the one its folder pinned; for the publisher's
         store, the key its own release item names when it has none set."""
-        k = publisher.trusted_key(self.cfg.get("trust_key"), self.folder if self.kind in ("folder", "copy") else "")
+        k = publisher.project_key(self.cfg.get("trust_key"), self.folder if self.kind in ("folder", "copy") else "")
         if not k and self.kind == "store" and own is not None:
             k = signing.key_text(own)
         return k

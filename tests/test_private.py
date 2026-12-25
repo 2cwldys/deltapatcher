@@ -117,7 +117,7 @@ class Base(TempCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.keys_read = []
-        for name in ("needs_passphrase", "load_key"):
+        for name in ("is_encrypted", "load_key"):
             real = getattr(signing, name)
 
             def guarded(path, *args, _real=real):

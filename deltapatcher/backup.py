@@ -1262,7 +1262,7 @@ def agent_warning(cfg):
     if not key or not os.path.isfile(key):
         return ""
     try:
-        if not ssh.key_has_passphrase(key):
+        if not ssh.key_is_encrypted(key):
             return ""
     except ssh.SshError:
         return ""

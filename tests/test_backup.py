@@ -652,7 +652,7 @@ class Schedule(StandIn, TempCase):
         key = self.p("id_test")
         write(key, b"a key file")
         cfg = dict(config.load(), deploy_mode="sftp", ssh_key=key)
-        with mock.patch.object(ssh, "key_has_passphrase", return_value=True):
+        with mock.patch.object(ssh, "key_is_encrypted", return_value=True):
             self.assertIn("backup_every_hours", backup.agent_warning(cfg))
             self.assertEqual(backup.agent_warning(dict(cfg, deploy_mode="folder")), "")
             config.save({"ssh_key": key})
@@ -660,7 +660,7 @@ class Schedule(StandIn, TempCase):
                 rc, ev = run_json(["backup", "schedule", "daily"])
         self.assertEqual(rc, 0, ev[-1])
         self.assertIn("cron cannot reach ssh-agent", ev[-1]["data"]["warning"])
-        with mock.patch.object(ssh, "key_has_passphrase", return_value=False):
+        with mock.patch.object(ssh, "key_is_encrypted", return_value=False):
             self.assertEqual(backup.agent_warning(cfg), "")
 
 
@@ -744,7 +744,7 @@ class Scheduled(StandIn, Base):
             run(["backup", "now"], typed)                            # a person at a console would be asked
             typed.assert_called()
         with mock.patch.object(ssh, "permission_problems", return_value=[]), \
-                mock.patch.object(ssh, "key_has_passphrase", return_value=False), \
+                mock.patch.object(ssh, "key_is_encrypted", return_value=False), \
                 mock.patch.object(ssh, "is_trusted", return_value=False), \
                 mock.patch.object(ssh, "scan_host", return_value=[("ssh-ed25519", "AAAA", "SHA256:test")]):
             rc, text = run(["--unattended", "backup", "now", "--scheduled", "daily"])

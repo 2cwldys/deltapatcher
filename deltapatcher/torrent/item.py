@@ -87,11 +87,11 @@ def check(k, salt, seq, sig, v, key, torrent_id):
     if not isinstance(k, bytes) or len(k) != 32:
         bad("no publisher key in it")
     try:
-        trusted = signing.parse_key(key)
+        known_key = signing.parse_key(key)
     except signing.SignError:
         bad("no publisher key to check it with")
-    if k != trusted:
-        bad("it is signed by %s, not by the publisher key %s" % (signing.fingerprint(k), signing.fingerprint(trusted)))
+    if k != known_key:
+        bad("it is signed by %s, not by the publisher key %s" % (signing.fingerprint(k), signing.fingerprint(known_key)))
     if salt != salt_of(torrent_id):
         bad("it is for another torrent")
     if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:

@@ -398,7 +398,7 @@ def load_signer(a, path):
     if not os.path.isfile(path):
         raise CliError("no signing key at %s: make one with  deltapatcher sign keygen" % path, "no-signing-key")
     passphrase = None
-    if signing.needs_passphrase(path):
+    if signing.is_encrypted(path):
         passphrase = read_passphrase(a, "Passphrase of the signing key %s: " % path)
     return signing.load_key(path, passphrase)
 
@@ -711,7 +711,7 @@ def update_one(a, cfg, out, cancel):
                 "a trusted network." % url)
     headers = dict(h.split(":", 1) for h in (a.header or []) if ":" in h)
     headers = {k.strip(): v.strip() for k, v in headers.items()}
-    trusted = publisher.trusted_key(trust, install)          # before the update: a first signed release is pinned by it
+    known_key = publisher.project_key(trust, install)        # before the update: a first signed release is pinned by it
     try:
         plan = client.update(url, install, check_only=a.check, workers=max(1, workers), headers=headers,
                              progress=out.progress, log=out.say, cancel=cancel, trust_key=trust, source=source,
@@ -730,7 +730,7 @@ def update_one(a, cfg, out, cancel):
         data["exit"] = 2
     if shared is not None:
         data["torrent"] = {"used": side is not None, "only": only, "refused": torrent.refused(cfg)}
-    data.update(release_report(a, cfg, plan, out, entry, trusted, url))
+    data.update(release_report(a, cfg, plan, out, entry, known_key, url))
     return data
 
 
@@ -750,7 +750,7 @@ def torrent_side(cfg, out, install, trust, shared, only, cancel, workers=4):
         out.say("%s: this project updates from its address only." % torrent.NO_SUPPORT)
         return None, None
     from .torrent import session
-    key = publisher.trusted_key(trust, install)
+    key = publisher.project_key(trust, install)
     if only:
         if not key:
             raise CliError("this project updates only by torrent, and finds its release by its publisher key: it has "
@@ -805,7 +805,7 @@ def say_change(change, say_line, title="this project"):
         say_line("  " + line, "warn")
 
 
-def release_report(a, cfg, plan, out, entry, trusted, url):
+def release_report(a, cfg, plan, out, entry, known_key, url):
     """What a check or an update says of the release beyond its counts: its name and version; the publisher's
     release notes; when the publisher shows file names, the files by name (new, changed, removed, and kept: the
     player's own copies), and with --files the release's whole list; and for a project that follows its
@@ -830,14 +830,14 @@ def release_report(a, cfg, plan, out, entry, trusted, url):
     if not OUT.json:
         say_release(data, out)
     if entry is not None:
-        moved = moved_since(entry, obj, trusted, plan.signer)
+        moved = moved_since(entry, obj, known_key, plan.signer)
         for line in moved:
             out.say("Warning: %s: hand this container the new project file" % line)
         if moved:
             data["publisher_moved"] = moved
         return data
     if follows(cfg, url):
-        change = publisher.change_of(cfg, obj, plan.signer, trusted, when=man.published)
+        change = publisher.change_of(cfg, obj, plan.signer, known_key, when=man.published)
         if change and not publisher.held(cfg, change):
             project = getattr(out, "project", None) or project_of(a)
             data["publisher_change"] = dict(change, **project.tag())
@@ -868,7 +868,7 @@ def say_release(data, out, most=50):
             out.say("  " + line)
 
 
-def moved_since(entry, obj, trusted, signer):
+def moved_since(entry, obj, known_key, signer):
     """A container's project file against what its publisher's releases say now: the address or the publisher
     key they name instead, in words; [] when neither moved."""
     if not publisher.has_details(obj):
@@ -876,7 +876,7 @@ def moved_since(entry, obj, trusted, signer):
     lines = []
     if obj.get("source_url") and not publisher.same_address(obj["source_url"], entry.get("source_url", "")):
         lines.append("the publisher moved this project to %s" % obj["source_url"])
-    known = set(k for k in (entry.get("trust_key"), trusted, signer) if k)
+    known = set(k for k in (entry.get("trust_key"), known_key, signer) if k)
     if obj.get("trust_key") and obj["trust_key"] not in known:
         lines.append("the publisher names another publisher key now (%s)"
                      % signing.fingerprint(signing.parse_key(obj["trust_key"])))
@@ -1055,7 +1055,7 @@ def backup_target(cfg):
     key_ready(t)
     if t.key and os.path.isfile(t.key):
         try:
-            locked = ssh.key_has_passphrase(t.key) and not ssh.agent_has(t.key)
+            locked = ssh.key_is_encrypted(t.key) and not ssh.agent_has(t.key)
         except ssh.SshError:
             locked = False
         if locked:
@@ -1259,7 +1259,7 @@ def cmd_sign(a, cfg):
     if a.sign_cmd == "status":
         exists = os.path.isfile(path)
         return {"path": path, "exists": exists, "can_sign": signing.can_sign(),
-                "has_passphrase": signing.needs_passphrase(path) if exists else False}
+                "has_passphrase": signing.is_encrypted(path) if exists else False}
     raise CliError("sign what? keygen, pubkey or status")
 
 
@@ -1301,7 +1301,7 @@ def cmd_ssh(a, cfg):
             print(line)
         return {"path": path, "authorized_keys_line": line}
     if c == "unlock":
-        if not ssh.key_has_passphrase(path):
+        if not ssh.key_is_encrypted(path):
             say("%s has no passphrase: nothing to unlock." % path)
             return {"path": path, "unlocked": False}
         if a.passphrase_stdin:
@@ -1319,7 +1319,7 @@ def cmd_ssh(a, cfg):
         data = {"key": path, "key_exists": bool(path) and os.path.isfile(path), "agent": ssh.agent_state()}
         if data["key_exists"]:
             try:
-                data["has_passphrase"] = ssh.key_has_passphrase(path)
+                data.update(has_passphrase=ssh.key_is_encrypted(path))
             except ssh.SshError as e:
                 data["key_error"] = str(e)
             data["permission_problems"] = ssh.permission_problems(path)
@@ -1330,7 +1330,7 @@ def cmd_ssh(a, cfg):
             try:
                 t = ssh.Target(host, a.user or cfg["ssh_user"], a.port or cfg["ssh_port"], path)
                 data["host"] = t.known_name()
-                data["host_trusted"] = ssh.is_trusted(t)
+                data.update(host_trusted=ssh.is_trusted(t))
             except ssh.SshError as e:
                 data["host_error"] = str(e)
         say(json.dumps(data) if not OUT.json else "key and host status")
@@ -1811,12 +1811,12 @@ def import_rows(entries, found, a):
         hit = publisher.match(e, candidates) if in_place else None
         if hit:
             p, pcfg = hit
-            trusted = publisher.trusted_key(pcfg.get("trust_key"), pcfg["install_dir"])
+            known_key = publisher.project_key(pcfg.get("trust_key"), pcfg["install_dir"])
             row["updates"] = p.tag()
             row["older"] = publisher.older(found["made"], publisher.accepted_at(pcfg))
             row["change"] = None if row["older"] else publisher.assess(
-                publisher.current_of(pcfg, trusted), publisher.offered(e), publisher.accepted_of(pcfg), found["signer"],
-                trusted, "file")
+                publisher.current_of(pcfg, known_key), publisher.offered(e), publisher.accepted_of(pcfg), found["signer"],
+                known_key, "file")
         rows.append(row)
     return rows
 
@@ -1928,7 +1928,7 @@ def project_import(a):
                 continue
             pcfg = config.load(p)
             change = row["change"]
-            applied = publisher.apply(p, pcfg, e, change, publisher.trusted_key(pcfg.get("trust_key"), pcfg["install_dir"]),
+            applied = publisher.apply(p, pcfg, e, change, publisher.project_key(pcfg.get("trust_key"), pcfg["install_dir"]),
                                       found["made"])
             refused = [i["label"] for i in (change or {}).get("changes", []) if i["field"] not in change["applicable"]]
             updated.append(dict(p.tag(), applied=applied, refused=refused, older=False))
@@ -2048,7 +2048,7 @@ def signing_key_check(path, want, file_name):
         say("Warning: there is no signing key at %s yet: bring it there before the first release" % path, "warn")
         return "first release"
     try:
-        if not signing.can_sign() or signing.needs_passphrase(path):
+        if not signing.can_sign() or signing.is_encrypted(path):
             return "first release"
         key = signing.public_key_text(signing.load_key(path))
     except signing.SignError as e:
@@ -2316,13 +2316,13 @@ def publisher_offer(p, cfg):
     update checks it; nothing is pinned or written): (its project object, the change waiting or None, the key it
     trusts, the Manifest)."""
     install = cfg["install_dir"]
-    trusted = publisher.trusted_key(cfg.get("trust_key"), install)
+    known_key = publisher.project_key(cfg.get("trust_key"), install)
     man, signer = client.read_release(cfg["source_url"], install or None, cfg.get("trust_key") or None, log=say)
     try:
         obj = publisher.read_object(man.project)
     except ValueError as e:
         raise CliError("the release's project details cannot be read: %s" % e, "unreadable")
-    return obj, publisher.change_of(cfg, obj, signer, trusted, when=man.published), trusted, man
+    return obj, publisher.change_of(cfg, obj, signer, known_key, when=man.published), known_key, man
 
 
 def nothing_waiting(p, obj):
@@ -2361,7 +2361,7 @@ def project_accept(a):
     by its hash, so a change made since is looked at first."""
     p = projects.resolve(a.target)
     cfg = config.load(p)
-    obj, change, trusted, man = publisher_offer(p, cfg)
+    obj, change, known_key, man = publisher_offer(p, cfg)
     if change is None:
         nothing_waiting(p, obj)
         return dict(p.tag(), change=None, applied={}, not_now=False)
@@ -2380,7 +2380,7 @@ def project_accept(a):
         say("Its folder, its name here and your own settings stay as they are.")
         if not ask_sure("Apply it"):
             raise CliError("nothing was changed", "cancelled")
-    applied = publisher.apply(p, cfg, obj, change, trusted, man.published)
+    applied = publisher.apply(p, cfg, obj, change, known_key, man.published)
     refused = [i["label"] for i in change["changes"] if i["field"] not in change["applicable"]]
     say("Applied to %s: %s." % (p.title, ", ".join(publisher.LABELS[k] for k in applied) or "nothing"), "ok")
     if refused:

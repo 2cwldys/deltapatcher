@@ -228,7 +228,8 @@ def generate_key(path, passphrase):
     return public_key_text(key)
 
 
-def needs_passphrase(path):
+def is_encrypted(path):
+    """Whether the signing key at path is locked with a passphrase."""
     try:
         with open(path, "rb") as f:
             return b"ENCRYPTED" in f.read(64)

@@ -151,6 +151,15 @@ such as a passphrase with `--passphrase-stdin`. The full list is at the top of `
   fetch. A project with an address and torrents rebuilds first; its swarm gets only what is still missing. The
   files a player keeps as their own (protected, or kept as edited here) are never opened for pieces. A solid RAR
   gets an index all the same, and only an unchanged run from its start is reused (publish says so).
+- **Updates of DeltaPatcher itself come from the releases, or from a branch.** The setting `update_from` chooses, and
+  `selfupdate.offer()` alone decides what is offered, for the command line, the menu and the app. Releases are
+  compared by number, a branch's builds by commit: every build carries its branch and commit
+  (`tools/stamp_build.py`), and GitHub says which of two commits is ahead, so a copy is never offered an older
+  one. A release is made of files a build of `main` made, so "built from main" does not tell a branch's build from
+  a release: a commit its own version's release tag contains is that release. A branch's newest build is a
+  pre-release (`tools/publish_branch.py`), because a workflow's own artifacts need a GitHub account to download
+  and pre-releases are never "latest", so older DeltaPatchers do not see them. A git clone is only ever moved
+  forward by git: never stashed, reset or switched.
 
 ## State
 

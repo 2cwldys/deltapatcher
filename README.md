@@ -65,7 +65,8 @@ From the [latest release](https://github.com/2cwldys/deltapatcher/releases):
 Everything is self-contained. Double-click the command line for a menu of plain questions (`--close`
 makes it close when it is done); on Linux and macOS, unpack it with `tar -xzf` first, and give the AppImage
 `chmod +x` once. Both keep themselves up to date: the app shows **Update DeltaPatcher** when a new version
-is out, and the command line says `deltapatcher self-update`.
+is out, and the command line says `deltapatcher self-update`. To get every new build of `main` between
+releases, choose **Branch** under **Settings**, **Updates come from**; choose **Releases** there to go back.
 
 ## Quick start
 
@@ -171,10 +172,30 @@ not tracked by git.
 
    Every file carries the version in its name.
 6. **Everyone on an older version is offered it**: the app shows **Update DeltaPatcher**, and the command
-   line says `deltapatcher self-update`. They find the files by these names, so keep them as they are.
+   line says `deltapatcher self-update`. They find the files by these names, so keep them as they are. Those who
+   follow a branch are not: they have its newer build already, or get the next one.
 7. **Add its compatibility fixture**, so every later version is tested against what this one writes:
    `git archive v0.0.0 deltapatcher | tar -x -C ../dp-0.0.0`, then
    `python tests/fixtures/compat/make_fixture.py ../dp-0.0.0 0.0.0`, and commit the new folder.
+
+</details>
+
+<details>
+<summary><b>Builds of a branch</b></summary>
+
+People can follow a branch instead of the releases (**Settings**, **Updates come from**). What they get is a
+pre-release on the Releases page, one for each followed branch, tagged `branch-<name>`. It is never the latest
+release, so nobody on the releases is offered it.
+
+- **`main`**: every push that builds and passes its tests on all three systems replaces the pre-release
+  `branch-main`. Nothing to do.
+- **Another branch**: **Actions** > **Builds** > **Run workflow**, choose the branch, and leave **Let
+  DeltaPatchers follow this branch** ticked. Run it again for each new build.
+- **To stop**: delete the pre-release and its tag. Whoever follows the branch is offered nothing more until they
+  choose something else.
+
+The files carry the version, the branch and the commit: `DeltaPatcher-0.0.0-main-1a2b3c4-setup.exe`. Never attach
+them to a release: a release takes the files of the *Builds* run, as above.
 
 </details>
 
@@ -187,7 +208,7 @@ app/              the app (Electron, React, Tailwind): the window, which runs th
 cli/              deltapatcher.bat / deltapatcher.sh: the command line straight from the repository
 packaging/        the PyInstaller spec: the engine as one self-contained file, and as a folder for the app
 tests/            the engine's tests
-tools/            the icon, the screenshots, the social preview, the features picture, the secret scan, the release files, CI annotations, the version, the wiki, a README preview
+tools/            the icon, the screenshots, the social preview, the features picture, the secret scan, the release files, a branch's build, CI annotations, the version, the wiki, a README preview
 docs/             the guides
 ```
 

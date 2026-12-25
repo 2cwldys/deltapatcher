@@ -443,14 +443,37 @@ Open the guides on the wiki in your browser (the address is printed too). `GUIDE
 deltapatcher self-update [--check]
 ```
 
-DeltaPatcher itself: is a newer release out on GitHub, and if so, put it in place of this command line
-(compared by version number: 0.2.0 < 0.3.0 < 0.10.0). The file is checked against the SHA-256 GitHub gives
-for it before it is used. `--check` only says (exit code 2 when a newer one is out). On Windows the old
-program is kept as `<name>.old` until the next start, because a running program cannot be replaced there.
-From source (Python), it says to use `git pull` instead.
+DeltaPatcher itself: is a newer one out on GitHub, and if so, put it in place of this command line. The file is
+checked against the SHA-256 GitHub gives for it before it is used. `--check` only says (exit code 2 when a
+newer one is out). On Windows the old program is kept as `<name>.old` until the next start, because a running
+program cannot be replaced there.
 
 Once a day, a command run in a terminal also says when a newer DeltaPatcher is out. The setting
 `check_updates = no` turns that off; nothing is ever downloaded without asking.
+
+**Releases or a branch.** The setting `update_from` says where newer ones come from, for the command line and
+the app alike (in the app: **Settings**, **Updates come from**):
+
+| `update_from` | What is offered |
+| --- | --- |
+| `releases` | The newest release, when its number is higher (0.2.0 < 0.3.0 < 0.10.0) |
+| `main`, or another branch | That branch's newest build, when it has commits this copy does not. Newer than a release, and less tested |
+| empty (the default) | What this copy was built from: a release follows the releases, a build of a branch that branch |
+
+```
+deltapatcher config set update_from=main
+deltapatcher self-update
+```
+
+A branch's build is named by its branch and commit, `main 1a2b3c4`; `deltapatcher version` says which one this
+is. Not every branch has builds: `self-update` says so when there is none. From a branch back to the releases:
+`update_from=releases`. The newest release is then offered, unless its number is lower than this build's; then
+the next one is.
+
+**From source.** A git clone with `update_from` naming a branch is updated by git: `self-update` moves it forward
+to the branch's newest commit. That branch has to be checked out, with no changed files and no commits of its own
+in the way; otherwise it says what is, and changes nothing. With `releases` or nothing set, it says to use
+`git pull` instead.
 
 ## mcp
 
@@ -531,7 +554,8 @@ carried by project files), `[update]`,
 `[publish]`, `[server]`, `[backup]` and `[torrent]` (`torrent`: share it by torrent; `torrent_id`, kept by
 DeltaPatcher; `torrent_name`; `seeds`; `seed`: seed it here; `seed_copy`: `yes`, the default, seeds from a copy
 of its release kept for seeding, `no` straight from its folder). DeltaPatcher's own stay in the main file:
-`[window]` (`close_to_tray`, `minimize_to_tray`, `start_with_system`, `check_updates`) and `[general]`:
+`[window]` (`close_to_tray`, `minimize_to_tray`, `start_with_system`, `check_updates`,
+`update_from`: `releases`, or a branch to [follow](#self-update)) and `[general]`:
 `parallel_updates` (how many projects Update all runs at once), `check_every_hours` (how often the window
 checks every project; 0: only when it starts), `auto_update` (update what a check finds, by itself),
 `project_files` and `current_project` (the project the app shows), `torrents` (`allow`, or `refuse`: never

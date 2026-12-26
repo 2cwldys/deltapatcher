@@ -182,13 +182,14 @@ class Repacking(unittest.TestCase):
             self.assertEqual(zlib.decompress(out, 31), tar, label)
             with tarfile.open(fileobj=io.BytesIO(out), mode="r:gz") as tf, \
                     tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as orig:
+                names = [m.name for m in orig.getmembers()]
                 self.assertEqual([(m.name, m.size) for m in tf.getmembers()],
                                  [(m.name, m.size) for m in orig.getmembers()], label)
                 self.assertEqual([tf.extractfile(m).read() for m in tf.getmembers() if m.isfile()],
                                  [orig.extractfile(m).read() for m in orig.getmembers() if m.isfile()], label)
             if reads_fextra_in_stream_mode():
                 with tarfile.open(fileobj=io.BytesIO(out), mode="r|gz") as tf:
-                    self.assertEqual(len([m for m in tf]), len(files))
+                    self.assertEqual([m.name for m in tf], names, label)
             self.assertEqual(repacked(data)[0], out, label)                           # the same bytes again
             # the original's MTIME and OS, XFL 2, FEXTRA with the table: version 1, a segment for each file and for
             # each run of headers between them, the lengths the whole deflate stream

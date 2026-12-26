@@ -44,8 +44,8 @@ import threading
 import time
 import traceback
 
-from . import (APP_NAME, __version__, backup, client, config, deploy, filecheck, logs, presets, projects, publish, publisher,
-               selfupdate, serve, signing, sourcecopy, ssh, stats, torrent)
+from . import (APP_NAME, __version__, backup, clamav, client, config, deploy, filecheck, logs, presets, projects, publish,
+               publisher, selfupdate, serve, signing, sourcecopy, ssh, stats, torrent)
 from .color import enable as color_enable
 from .color import paint, plain
 from .manifest import MANIFEST_NAME, Manifest, ManifestError
@@ -479,6 +479,8 @@ def cmd_publish(a, cfg):
                           leave_out=rules["leave out"], cancel=USER_CANCEL, project=details, extra=shared,
                           repack_archives=bool(repack_archives), check=filecheck.of(cfg, a.no_file_check))
     OUT.end()
+    if filecheck.uses_clamav(cfg) and not a.no_file_check and not clamav.command():
+        say("ClamAV did not look at these files: it is not installed. To add it:  deltapatcher clamav")
     if signer is None:
         say("Not signed. Players can check who made a release when you publish with --sign.", "warn")
     data = {"files": res.files, "bytes": res.bytes, "blobs": res.blobs, "new_blobs": res.new_blobs,
@@ -645,7 +647,8 @@ def update_clone(branch):
 
 
 def update_notice(cfg):
-    """A line when a newer DeltaPatcher is out: asked of GitHub at most once a day, only in a terminal."""
+    """A line when a newer DeltaPatcher is out (asked of GitHub at most once a day), and one when the ClamAV it fetched is
+    older than the one it knows. Only in a terminal."""
     try:
         if not sys.stdout.isatty():
             return
@@ -656,6 +659,9 @@ def update_notice(cfg):
     if out:
         say("DeltaPatcher %s is out (you have %s):  %s" % (out["latest"], out["current"],
                                                            paint(prog_name() + " self-update", "code")), "warn")
+    if clamav.outdated() and filecheck.uses_clamav(cfg):
+        say("ClamAV %s is out (you have %s):  %s" % (clamav.VERSION, clamav.outdated(),
+                                                     paint(prog_name() + " clamav update", "code")), "warn")
 
 
 def cmd_serve(a, cfg):
@@ -2464,6 +2470,47 @@ def cmd_wiki(a, cfg):
     return {"url": url, "opened": opened}
 
 
+def cmd_clamav(a, cfg):
+    """ClamAV for the file check: what is here, fetch it, bring it up to date, take it away."""
+    what, now = a.what or "status", clamav.status()
+    old = clamav.outdated()
+    try:
+        if not a.what and (old or not now["installed"]) and clamav.build() and interactive():
+            what = "install" if ask_yes("%s Fetch it now from its makers (about %d MB)?" % (
+                "ClamAV %s is here, and %s is out." % (now["version"], now["newest"]) if old else "ClamAV is not installed.",
+                round(now["download_bytes"] / (1 << 20), -1)), True) else what
+        if what == "install" or what == "update" and old:
+            data = clamav.install(say, OUT.progress, terminal=interactive())
+            OUT.end()
+            say("ClamAV%s is ready: the file check uses it from now on." % (" " + data["version"] if data["own"] else ""), "ok")
+        elif what == "update":
+            clamav.renew()
+            data = clamav.status()
+            say("ClamAV's signatures are the newest.", "ok")
+        elif what == "remove":
+            gone = clamav.remove()
+            data = clamav.status()
+            say("ClamAV was removed." if gone else "DeltaPatcher has installed no ClamAV here.", "ok" if gone else None)
+        else:
+            data = now
+            if data["own"]:
+                say("ClamAV %s, installed by DeltaPatcher; its signatures are from %s." % (
+                    data["version"], time.strftime("%Y-%m-%d %H:%M", time.localtime(data["signatures"])) if data["signatures"]
+                    else "nowhere yet (deltapatcher clamav install fetches them)"), "ok" if data["signatures"] else "warn")
+                if old:
+                    say("%s is out. Get it with:  deltapatcher clamav update" % data["newest"], "warn")
+            elif data["system"]:
+                say("The ClamAV of this system is used: %s%s" % (data["system"], "" if data["signatures"] else
+                    ". deltapatcher clamav install keeps fresh signatures for it"), "ok")
+            else:
+                say("ClamAV is not installed. Get it with:  %s" % data["how"])
+            if not filecheck.uses_clamav(cfg):
+                say("Your settings keep it out of the file check (check_files, clamav).", "warn")
+    except clamav.ClamAVError as e:
+        raise CliError(str(e), "clamav")
+    return data
+
+
 def cmd_version(a, cfg):
     if not OUT.json:
         print("%s %s" % (APP_NAME, __version__))
@@ -2979,6 +3026,12 @@ def build_parser():
                                                             "mcp, format, troubleshooting or security")
     sub.add_parser("mcp", help="DeltaPatcher for AI assistants (Claude Code, Claude Desktop, VS Code): an MCP server "
                                "on standard input and output; see mcp/README.md")
+    s = sub.add_parser("clamav", help="ClamAV for the file check: say whether it is here, fetch it, or take it away")
+    s.add_argument("what", nargs="?", choices=("status", "install", "update", "remove"),
+                   help="status (with no word: that, and in a terminal the offer to fetch it); install: fetch it from "
+                        "its makers, with its signatures; "
+                        "update: its newest version that DeltaPatcher knows, and the newest signatures (a scan "
+                        "renews those by itself once a day); remove")
     s = sub.add_parser("version", help="the version")
     s.add_argument("--torrent", action="store_true", help="test this DeltaPatcher's BitTorrent support: a session on "
                                                           "127.0.0.1 and a small torrent made and checked (exit 1 when "
@@ -2996,12 +3049,12 @@ PROJECT_HELP = "the project whose settings to use: its name or its settings file
 
 def _project_everywhere(parser, top=True):
     """--project after the command works too (deltapatcher update --project NAME), at every level. The commands
-    that only name projects themselves (projects, project ...) or none (version, self-update, mcp) take it
+    that only name projects themselves (projects, project ...) or none (version, clamav, self-update, mcp) take it
     before the command only, so their help does not offer an option that means nothing there."""
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
             for name, sp in action.choices.items():
-                if top and name in ("projects", "project", "version", "self-update", "mcp"):
+                if top and name in ("projects", "project", "version", "clamav", "self-update", "mcp"):
                     continue
                 sp.add_argument("--project", metavar="NAME", default=argparse.SUPPRESS, help=PROJECT_HELP)
                 _project_everywhere(sp, top=False)
@@ -3011,9 +3064,9 @@ HANDLERS = {"publish": cmd_publish, "release": cmd_release, "serve": cmd_serve, 
             "check": cmd_check, "rollback": cmd_rollback, "deploy": cmd_deploy, "ssh": cmd_ssh, "sign": cmd_sign,
             "config": cmd_config, "projects": cmd_projects, "project": cmd_project, "version": cmd_version,
             "self-update": cmd_self_update, "reset": cmd_reset, "wiki": cmd_wiki, "stats": cmd_stats,
-            "backup": cmd_backup, "seed": cmd_seed}
+            "backup": cmd_backup, "seed": cmd_seed, "clamav": cmd_clamav}
 # commands that work on no single project
-WITHOUT_PROJECT = ("version", "self-update", "projects", "project", "reset", "wiki")
+WITHOUT_PROJECT = ("version", "clamav", "self-update", "projects", "project", "reset", "wiki")
 
 
 def split_line(line):
@@ -3185,7 +3238,7 @@ def main(argv=None, prompt=True, project=None):
         rc = 1
     logs.write("== exit %d" % rc)
     logs.close()
-    if not a.json and not a.unattended and a.cmd != "self-update":
+    if not a.json and not a.unattended and a.cmd not in ("self-update", "clamav"):
         update_notice(cfg)
     if stay:
         wait_to_close()

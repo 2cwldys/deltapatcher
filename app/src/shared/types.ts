@@ -112,5 +112,5 @@ export interface AppInfo {
 // the engine commands the window may run; anything else is refused by the main process
 export const ENGINE_COMMANDS = [
   'update', 'rollback', 'publish', 'deploy', 'sign', 'ssh', 'config', 'version', 'serve', 'self-update', 'projects', 'project',
-  'reset', 'stats', 'backup', 'seed'
+  'reset', 'stats', 'backup', 'seed', 'clamav'
 ] as const

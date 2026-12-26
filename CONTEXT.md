@@ -29,7 +29,8 @@ Two kinds of people use it:
 
 The engine's modules: `config.py` (the settings files), `publish.py`, `manifest.py` and `hashing.py` (a folder
 becomes a store; the rules for leaving files out and for files players keep), `client.py` and `source.py` (updates,
-rollback), `filecheck.py` (what a release's new files hold, looked at before publishing and before an update),
+rollback), `filecheck.py` (what a release's new files hold, looked at before publishing and before an update), `clamav.py` (fetches ClamAV for it
+when asked; the source is the submodule `tools/submodules/clamav`, never built or shipped here),
 `parts.py`, `layouts.py` and `rebuild.py` (the parts index of a big archive, the readers of a tar's,
 7z's and RAR's layout beside zip's, and an update's rebuild of a changed archive from what the folder has),
 `serve.py` (the built-in server, for testing on one computer), `deploy.py` and `ssh.py` (sending a store over SFTP

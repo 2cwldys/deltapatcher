@@ -9,6 +9,7 @@ import { autoOutcome, madeAt, nextBackup } from './backups'
 import { windowStorage } from './folds'
 import { closeWelcome, welcomeAtStart } from './welcome'
 import { AppUpdate, offered, UPDATE_KEYS } from './updateFrom'
+import type { ClamStatus } from './clamav'
 import { PublisherChange, ReleaseView, settled, withoutPrompt } from './publisher'
 import type { ExportType, HostKeys, PrivateChange, PrivatePart } from './privateFiles'
 import {
@@ -222,6 +223,11 @@ interface State {
   updatesFrom: string
   checkAppUpdate: () => Promise<void>
   installAppUpdate: () => Promise<void>
+  // ClamAV as it is here (null: not asked yet), what is being done to it, and doing it
+  clam: ClamStatus | null
+  clamDoing: '' | 'install' | 'remove'
+  loadClam: () => Promise<void>
+  clamAct: (what: 'install' | 'remove') => Promise<void>
   // the release served on this computer (Release, "This computer"): it keeps running whichever page is shown
   serving: { jobId: string; url: string } | null
   startServe: (store?: string) => Promise<void>
@@ -419,6 +425,8 @@ export const useApp = create<State>((set, get) => {
     results: {},
     serving: null,
     appUpdate: null,
+    clam: null,
+    clamDoing: '',
     updatesFrom: '',
     projects: [],
     project: '',
@@ -459,11 +467,27 @@ export const useApp = create<State>((set, get) => {
       if (r.ok && get().settings.update_from === from) set({ appUpdate: offered(r.data), updatesFrom: String(r.data.from ?? '') })
     },
 
+    loadClam: async () => {
+      const r = await get().side(['clamav', 'status'])
+      if (r.ok) set({ clam: r.data as unknown as ClamStatus })
+    },
+
+    clamAct: async (what) => {
+      if (get().clamDoing || get().busy || get().stopped) return
+      set({ clamDoing: what })
+      const r = await get().side(['clamav', what])
+      set({ clamDoing: '' })
+      if (r.ok) return set({ clam: r.data as unknown as ClamStatus })
+      await ask.info(what === 'install' ? 'ClamAV was not installed' : 'ClamAV was not removed', String(r.message ?? 'It gave no reason.'))
+      await get().loadClam()
+    },
+
     // download the new version's file for this system and hand it to the main process, which installs it and
     // closes DeltaPatcher; a copy that cannot replace itself (the zip, from source) opens the release page
     installAppUpdate: async () => {
       const u = get().appUpdate
-      if (!u || get().stopped) return
+      // it closes DeltaPatcher, which would cut ClamAV's download off
+      if (!u || get().clamDoing || get().stopped) return
       if (u.source) {
         const go = await ask.confirm(
           `Update to ${u.latest}?`,

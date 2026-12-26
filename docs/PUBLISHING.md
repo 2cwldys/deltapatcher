@@ -58,12 +58,36 @@ looks at them again after the download and before anything in the game folder ch
 - it is a GoldSrc model (`.mdl`), a map (`.bsp`) or a texture file (`.wad`) of GoldSrc or Quake with a number in it that
   leads out of the file. Games follow such numbers without asking, so a file made for it can do harm;
 - it is a zip (`.zip`, `.pk3`, `.pk4` and the like) that holds a file with a place outside the folder it is unpacked into;
-- ClamAV finds something in it, when ClamAV is installed on that computer. DeltaPatcher does not come with ClamAV; it
-  starts the `clamscan` it finds.
+- ClamAV finds something in it, when ClamAV is installed on that computer. It is a program of its own:
+  [Install ClamAV](#clamav) below.
 
 When one is refused, nothing is published, or nothing in the folder changes, and the message names the files and why.
 Any other file passes: the check does not say that a file is safe. The settings are `check_files` (`yes`) and `clamav`
 (`auto`; `yes`: nothing passes without ClamAV; `no`: never), and `--no-file-check` leaves the check out once.
+
+#### ClamAV
+
+[ClamAV](https://www.clamav.net) is a free malware scanner by Cisco Talos. To add it:
+
+- **In the app** (Windows, Linux): Settings, Projects, **Install ClamAV**.
+- **In a terminal**: `deltapatcher clamav` says whether it is here and offers to fetch it. The menu of a double-clicked
+  command line has it too, and `deltapatcher clamav install` is for scripts and servers.
+- **On a Mac**: `brew install clamav`, or `deltapatcher clamav install` in a terminal, which starts its makers' installer.
+
+A ClamAV the computer has already is used as it is. The download is about 210 to 330 MB, and it stays in the folder `clamav`
+beside the settings file. It is its makers' own build, checked against the SHA-256 DeltaPatcher knows it by. A scan takes
+about 10 seconds, most of it reading its signatures; they are renewed once a day, before a scan.
+
+A newer version of ClamAV comes with an update of DeltaPatcher, which knows each build by its SHA-256. DeltaPatcher tells you
+then: **Update ClamAV** on the left in the app, a line after a command in a terminal (`deltapatcher clamav update`), and one
+in the menu.
+
+For releases, install it on the computer that publishes and set `clamav` to `yes`: then nothing goes out unscanned. Players
+who do not have it still get everything else the check looks for. More: [The file check and ClamAV](../SECURITY.md#the-file-check-and-clamav).
+
+ClamAV is under the GNU GPL version 2 and stays a program of its own; DeltaPatcher starts it and does not contain it. Its
+source, at the very version that is installed, is the submodule `tools/submodules/clamav` (a clone leaves it out; fetch it
+with `git submodule update --init --checkout tools/submodules/clamav`).
 
 ### Big archives
 

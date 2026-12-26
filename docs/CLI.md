@@ -477,6 +477,20 @@ to the branch's newest commit. That branch has to be checked out, with no change
 in the way; otherwise it says what is, and changes nothing. With `releases` or nothing set, it says to use
 `git pull` instead.
 
+## clamav
+
+```
+deltapatcher clamav [status | install | update | remove]
+```
+
+ClamAV for the [file check](PUBLISHING.md#the-file-check). Without a word it says whether ClamAV is here, and
+in a terminal offers to fetch it; `status` only says it. `install` fetches it from its makers, unless the system has one,
+and its signatures, and is safe to run again. On a Mac it starts their installer, which asks for your password, so it needs
+a terminal there. `update` brings a ClamAV that
+DeltaPatcher fetched to the newest version this DeltaPatcher knows, and renews the signatures now; a scan renews those by
+itself once a day. `remove` deletes what
+DeltaPatcher fetched, never the system's own ClamAV.
+
 ## mcp
 
 ```

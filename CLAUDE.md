@@ -20,8 +20,10 @@ From the repository's root. The build makes `.venv`; use its Python.
 | Screenshots | `python tools/capture_screens.py --app <the packaged app> <an empty demo folder>` |
 | Social preview | `python tools/make_preview.py`, after the screenshots |
 | Features picture | `node tools/features/make.mjs`: the README's features, from the list in that file (`npm ci` in `app` and `tools/readme_preview` once) |
+| File check picture | `node tools/filecheck_picture/make.mjs`: the README's hourglass (needs what the features picture needs) |
 | The wiki | `python tools/wiki.py <a clone of the wiki>`, then commit and push there |
 | Preview a guide | `node tools/readme_preview/render.mjs [FILE.md] [--light]` (`npm ci` in that folder once) |
+| The ClamAV that `clamav install` fetches | `python tools/clamav_pin.py` (pinned and newest), with a version: moves the submodule and the SHA-256s together |
 | Secret scan | `python tools/secret_scan.py` |
 | The MCP server | Claude Code opened in this repository offers it by itself (`.mcp.json`; it asks once). Else `python mcp/server.py` (built: `deltapatcher mcp`); its tests: `python -m unittest tests.test_mcp` |
 

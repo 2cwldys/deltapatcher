@@ -292,7 +292,7 @@ def download(asset, folder=None, progress=None):
                 h.update(block)
                 got += len(block)
                 if progress:
-                    progress(got, total, asset["name"])
+                    progress(got, total, "downloading")
     except OSError as e:
         raise UpdateCheckError("the download of %s stopped: %s" % (asset["name"], e))
     if asset.get("size") and got != int(asset["size"]):

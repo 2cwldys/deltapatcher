@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpCircle, BookOpen, Boxes, Bug, RefreshCw, Rocket, SlidersHorizontal, LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, BookOpen, Boxes, Bug, RefreshCw, Rocket, ShieldCheck, SlidersHorizontal, LucideIcon } from 'lucide-react'
 import { Page, useApp, waitingCount } from '../store/app'
+import { clamUpdate } from '../store/clamav'
 import { fromTo } from '../store/updateFrom'
 import { REPO_URL } from '@shared/project'
 import ProjectPicker from './ProjectPicker'
@@ -13,11 +14,34 @@ const LINKS: { page: Page; label: string; hint: string; Icon: LucideIcon }[] = [
   { page: 'settings', label: 'Settings', hint: 'deltapatcher.ini', Icon: SlidersHorizontal }
 ]
 
+// something newer is out: what, from which version to which, and a press gets it
+function UpdateBox(props: { label: string; line: string; title: string; Icon: LucideIcon; disabled: boolean; onClick: () => void }): JSX.Element {
+  return (
+    <button
+      type="button"
+      disabled={props.disabled}
+      onClick={props.onClick}
+      title={props.title}
+      className="flex items-center gap-3 rounded-lg border border-blob/40 bg-blob/10 px-3 py-2.5 text-left text-blob-light transition-colors hover:bg-blob/20 disabled:opacity-50"
+    >
+      <props.Icon size={17} className="shrink-0" />
+      <span>
+        <span className="block text-sm font-medium">{props.label}</span>
+        <span className="block font-mono text-[11px] text-ink-300">{props.line}</span>
+      </span>
+    </button>
+  )
+}
+
 export default function Sidebar(): JSX.Element {
   const page = useApp((s) => s.page)
   const setPage = useApp((s) => s.setPage)
   const appUpdate = useApp((s) => s.appUpdate)
   const installAppUpdate = useApp((s) => s.installAppUpdate)
+  const clamHere = useApp((s) => s.clam)
+  const clamDoing = useApp((s) => s.clamDoing)
+  const settings = useApp((s) => s.settings)
+  const clam = clamUpdate(clamHere, settings)
   const busy = useApp((s) => s.busy)
   const stopped = useApp((s) => s.stopped)
   // the welcome screen is shown instead of a page: no page is marked as the one shown
@@ -70,23 +94,18 @@ export default function Sidebar(): JSX.Element {
         <nav className="flex flex-col gap-1 px-3 pb-3">{LINKS.filter((l) => l.page === 'projects').map(link)}</nav>
         <ProjectPicker />
         <nav className="flex flex-col gap-1 px-3">{LINKS.filter((l) => l.page !== 'projects').map(link)}</nav>
-        {appUpdate && (
-          <button
-            type="button"
-            disabled={Boolean(busy) || stopped}
-            onClick={installAppUpdate}
-            title={stopped ? 'Lift the force stop first' : `DeltaPatcher ${appUpdate.latest} is out`}
-            className="mx-3 mt-4 flex items-center gap-3 rounded-lg border border-blob/40 bg-blob/10 px-3 py-2.5 text-left text-blob-light transition-colors hover:bg-blob/20 disabled:opacity-50"
-          >
-            <ArrowUpCircle size={17} className="shrink-0" />
-            <span>
-              <span className="block text-sm font-medium">Update DeltaPatcher</span>
-              <span className="block font-mono text-[11px] text-ink-300">
-                {fromTo(appUpdate).join(' \u2192 ')}
-              </span>
-            </span>
-          </button>
-        )}
+        <div className="mt-4 flex flex-col gap-2 px-3">
+          {appUpdate && (
+            <UpdateBox label="Update DeltaPatcher" line={fromTo(appUpdate).join(' \u2192 ')} Icon={ArrowUpCircle}
+              disabled={Boolean(busy || clamDoing) || stopped} onClick={installAppUpdate}
+              title={stopped ? 'Lift the force stop first' : clamDoing ? 'ClamAV is being fetched: a moment' : `DeltaPatcher ${appUpdate.latest} is out`} />
+          )}
+          {clam && (
+            <UpdateBox label={clamDoing ? 'Updating ClamAV...' : 'Update ClamAV'} line={`${clam.from} \u2192 ${clam.to}`} Icon={ShieldCheck}
+              disabled={Boolean(busy || clamDoing) || stopped} onClick={() => void useApp.getState().clamAct('install')}
+              title={stopped ? 'Lift the force stop first' : `ClamAV ${clam.to} is out: the scanner of the file check`} />
+          )}
+        </div>
       </div>
       <div className="shrink-0 px-5 pb-5">
         <ForceStopBox />

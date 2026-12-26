@@ -12,7 +12,7 @@ updates them all; its answers are saved in that project's settings, and its comm
 import os
 import sys
 
-from . import APP_NAME, __version__, config, presets, projects, selfupdate, signing, ssh
+from . import APP_NAME, __version__, clamav, config, filecheck, presets, projects, selfupdate, signing, ssh
 from .color import paint
 from .projects import where
 
@@ -171,6 +171,13 @@ def update():
 def update_self():
     heading("Update DeltaPatcher")
     run("self-update")
+    pause()
+
+
+def scanner():
+    heading("ClamAV, the scanner")
+    print("  It looks at new files before you release them, and before an update puts them in a folder.")
+    run("clamav")
     pause()
 
 
@@ -358,6 +365,7 @@ CHOICES = [
     ("Open the wiki", "every guide, in your browser", open_wiki),
     ("Update DeltaPatcher", "itself, to the newest version", update_self),
     ("Type commands yourself", "every command, at a prompt", commands),
+    ("ClamAV, the scanner", "install or update it", scanner),
 ]
 
 
@@ -388,6 +396,9 @@ def run_menu(project=None):
             if newest:
                 print(paint("DeltaPatcher %s is out: choose %s to update." %
                             (newest, next(k for k, _l, _h, a in shown if a is update_self)), "warn"))
+            if clamav.outdated() and filecheck.uses_clamav(cfg):
+                print(paint("ClamAV %s is out: choose %s to update." %
+                            (clamav.VERSION, next(k for k, _l, _h, a in shown if a is scanner)), "warn"))
             if several:
                 print("Project: %s" % paint(_project.title if _project is not None else projects.main_project().title,
                                             "head"))

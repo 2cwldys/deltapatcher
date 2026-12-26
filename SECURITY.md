@@ -18,7 +18,7 @@ Only the latest release gets security fixes.
 | --- | --- |
 | **Who made a release** | Releases can be signed with an Ed25519 key (`deltapatcher sign keygen`, then publish with `--sign`). A client checks the signature against the publisher key it was given (`--trust-key`, or the window's *Publisher key*), or against the key of the first signed release it saw, which it then pins. After that, a release signed by another key, or not signed at all, is refused. The signature file is named by the manifest's SHA-256, so it can never be paired with a different manifest, even halfway through a deploy. |
 | **Every file a client installs** | Each blob is checked against the manifest's SHA-256 and size before anything in the folder changes. A damaged, truncated or swapped file is never installed. An archive rebuilt from the files inside it a player already has is checked the same way; its parts index is untrusted input (checked against the SHA-256 the manifest names, and against size limits and its shape before it is parsed), and so is every answer to a Range request (only exactly the bytes asked for are taken). Anything that does not work out means the whole download. |
-| **What is in the files** | A SHA-256 says that a file is the one its publisher released, not what it does. So new and changed files are looked at before a release is published and again before an update puts them in place: a program named as a picture, sound or map, a GoldSrc model, map or texture file whose numbers lead out of it, and a zip that writes outside its folder are refused, and so is what ClamAV finds, when it is installed ([The file check](docs/PUBLISHING.md#the-file-check)). Nothing in them is run or unpacked. A file that passes can still be harmful: this finds known tricks, not every one. |
+| **What is in the files** | New and changed files are looked at before a release is published, and again before an update puts them in place. Disguised programs, damaged GoldSrc models and maps, zips that write outside their folder, and what ClamAV finds are refused: [The file check and ClamAV](#the-file-check-and-clamav). |
 | **Archives it reads** | To find the files inside an archive, DeltaPatcher reads the layout of zip, tar, 7z and RAR files: the publisher's when it publishes, and the player's own installed files when it updates (never one the player keeps as their own). The readers treat every byte as untrusted: every count, size and offset is checked against the file before anything is allocated or read; a tar is walked one 512-byte header at a time, each step reading one header or skipping a length a header gave, with at most 64 KiB of any extension block and 256 records of any pax header read, at most 4,000,000 pax records in all, and at most 1,000,000 headers; a 7z header is decoded only with LZMA or LZMA2, 1 MiB at a time and only up to its stated size (256 MiB at most, and at most 1000 times its packed size), and read with at most 65,536 numbers and one more for every 8 bytes of its file (at most 16 attributes in a list, 64 streams into or out of a folder); every reader stops when the publish or the update is stopped; and anything unexpected means that file is simply not reused (it comes whole). A repacked gzip (the kind `gz`) is read from its header alone, nothing inflated: its segment table, at most 16,000 lengths, each at least 1 byte and together exactly the rest of the file, and its name and comment, at most 64 KiB each. They never extract or write a file and never run anything. Repacking archives, when a project turns it on, decodes whole archives, but only the publisher's own files, at release: at most 16 GiB of what an archive holds, keeping 256 MiB free on the store's drive (looked at every 64 MiB written), and stopped by the release's stop; a repacked archive is used only once it reads back to the original's files. |
 | **The client's folder** | The manifest is treated as untrusted input. Paths that could leave the folder (`..`, absolute paths, drive letters, links or junctions on the way), Windows device names (`CON`, `con .txt`, `COM1`), names Windows cannot store, and the client's own `.deltapatcher` folder are refused before anything is written. Updates are journalled and undone on failure; files the client did not install are never removed. |
 | **Private SSH keys** | Read only by OpenSSH. DeltaPatcher never opens one; it asks `ssh-keygen` whether a key has a passphrase. New keys are written once, readable by your account only (`icacls` on Windows, mode 600 elsewhere), and an existing key is never overwritten. |
@@ -39,6 +39,53 @@ Only the latest release gets security fixes.
 | **Torrents** | Off unless a publisher turns them on for a project, and refused completely with one setting (*Torrents*: `refuse`; in the settings file anything but `allow` refuses, and so does a settings file that cannot be read): then DeltaPatcher makes no BitTorrent connection at all, whatever a project file asks. Only signed releases can use them. Everything from a peer is checked the way a download from a server is: the release's signature against the publisher key you trust, then every file against its SHA-256, before anything in your folder changes; a peer that sends bad data is banned. DeltaPatcher uses no tracker, never contacts the public DHT's routers itself, and asks the router for nothing unless you turn on port mapping. |
 | **Seeding** | Only with your yes, per project, and only while DeltaPatcher runs. It offers only files DeltaPatcher has hashed itself against the newest release it knows: a file you changed, a file the release keeps as yours, or a file of an older release is never offered. Its seeding reads a copy of the release kept for seeding, not the game folder, so an update never waits for it; filling that copy reads the game folder and stops at once when an update asks. Seeding straight from the folder (Seed from a copy off) pauses while an update changes the folder. |
 | **The repository** | `.gitignore` refuses key files, `known_hosts`, `.env`, settings files, stores, builds and virtual environments. |
+
+## The file check and ClamAV
+
+A SHA-256 and a signature say that a file is the one its publisher released. They do not say what is in it: a publisher's
+own computer may be infected, or a file they took from somewhere else. So DeltaPatcher also looks into the files, twice,
+on two computers that do not depend on each other:
+
+| | The publisher | Each player |
+| --- | --- | --- |
+| When | After **Release**, before the new version goes in place | After the download, before the game folder is touched |
+| Which files | The new and changed ones | The ones this update adds or replaces |
+| One is refused | Nothing is published, and the file is taken out of the store again | Nothing in the folder changes, and the download is deleted |
+
+The message names each refused file and says why. A publisher cannot switch a player's check off: its settings are each
+computer's own, and no project file or release carries them.
+
+**What is always looked for**, with nothing to install:
+
+- a program (Windows, Linux or macOS) whose name says that it is a picture, sound, map, model, text or archive;
+- a GoldSrc model, or a map or texture file of GoldSrc or Quake, with a number in it that leads out of the file. Games
+  follow such numbers without asking, which is how a file made for it can take a game over;
+- a zip (`.zip`, `.pk3` and the like) that would write outside the folder it is unpacked into.
+
+**What ClamAV adds.** [ClamAV](https://www.clamav.net) is a free scanner by Cisco Talos that knows millions of malicious
+files, and looks inside archives too. With it installed, it scans the same files at the same two moments.
+
+- **DeltaPatcher fetches it only when you ask**: **Install ClamAV** in Settings, or `deltapatcher clamav` in a terminal. It
+  is its makers' own build, from their releases on GitHub, and is used only when it matches the SHA-256 written into
+  DeltaPatcher. A newer version comes the same way: an update of DeltaPatcher names it, and you are asked.
+- **It runs as a program of its own**, with the rights DeltaPatcher itself was started with. Only the Mac's installer asks
+  for a password. It scans when DeltaPatcher asks it to and is not a guard that watches your computer.
+- **Your files stay with you.** They are scanned on your computer and sent nowhere. What comes over the internet is
+  ClamAV itself, when you ask for it, and the newest signatures from `clamav.net`, at most once a day before a scan.
+  ClamAV checks who signed those.
+- **When it cannot do its work**, `clamav = auto` says so and goes on with the checks above, and `clamav = yes` stops:
+  nothing passes unscanned. Publishers should set `yes`.
+
+**Torrents** make no difference. What other players send is checked as what a server sends is, and an update that is refused
+is never seeded. As with any torrent, parts of a download can go on to other players while it runs, before your scan: they
+are parts of the release its publisher signed, and each player's own check still stands before their folder. Seeding does
+not scan again what is in the folder already.
+
+**What it cannot promise.** A file that passes is not proven harmless. A program that is named as a program passes unless
+ClamAV knows it, new malware may be in no scanner's list yet, and nobody can look into an archive with a password. ClamAV
+also looks at no file of 2 GB or more; the log names those. Take releases only from publishers you trust. A right file can
+be refused by mistake too: `--no-file-check` goes on once without the check, and only the person at that computer can say
+so.
 
 ## What it leaves to you
 

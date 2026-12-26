@@ -95,6 +95,7 @@ export default function App(): JSX.Element {
         return
       }
       void useApp.getState().checkAppUpdate()
+      void useApp.getState().loadClam()
       // seeding is remembered: the seed run starts when a project is set to seed, torrents are allowed and Force
       // stop is not on
       void startSeeding()

@@ -1,0 +1,5 @@
+[submodule "tools/submodules/clamav"]
+	path = tools/submodules/clamav
+	url = https://github.com/Cisco-Talos/clamav.git
+	shallow = true
+	update = none

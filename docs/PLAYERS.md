@@ -123,7 +123,8 @@ project* (Settings) turns the questions off for that project.
 
 A publisher can share a project by torrent. DeltaPatcher then downloads from other players as well as from
 the publisher's address, or only from players for a project with no address. Everything from a player is
-checked as a download from a server is: the publisher's signature, then every file's SHA-256.
+checked as a download from a server is: the publisher's signature, every file's SHA-256, then the
+[file check](PUBLISHING.md#the-file-check), with ClamAV when you have it.
 
 - **Seeding** shares the project's files with other players while DeltaPatcher runs (in the tray too). It is
   off unless you say yes: the *Seed this project* switch when you add the project file, **Seed this

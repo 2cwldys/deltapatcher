@@ -32,7 +32,7 @@ is fetched again, an unchanged one never is, and two identical files are stored 
 ## Features
 
 <p align="center">
-  <a href="https://github.com/2cwldys/deltapatcher/raw/main/docs/images/features.png"><img src="docs/images/features.png" alt="DeltaPatcher's features. Release: one button to your server, host it anywhere, signed releases, shadow patches, pick do not type, patch notes. Update: only what changed, inside archives, safe updates, updates while you play, several projects. Share: project presets, presets that follow you, torrents if you want them. Look after it: statistics for publishers, backups, force stop, app and command line, in your containers." width="880"></a>
+  <a href="https://github.com/2cwldys/deltapatcher/raw/main/docs/images/features.png"><img src="docs/images/features.png" alt="DeltaPatcher's features. Release: one button to your server, host it anywhere, signed releases, shadow patches, pick do not type, patch notes. Update: only what changed, inside archives, safe updates, checked for malware, updates while you play, several projects. Share: project presets, presets that follow you, torrents if you want them. Look after it: statistics for publishers, backups, force stop, app and command line, in your containers." width="880"></a>
 </p>
 
 ## How it works
@@ -51,6 +51,20 @@ flowchart LR
    half a release.
 3. **Update** compares a player's folder with the manifest, downloads what it lacks, checks it, and swaps
    it in with a journal and a rollback copy.
+
+## Checked for malware, on both ends
+
+<p align="center">
+  <a href="https://github.com/2cwldys/deltapatcher/raw/main/docs/images/file-check.png"><img src="docs/images/file-check.png" alt="An hourglass: new and changed files of a release go in at the top. Angry red bugs, the disguised programs, damaged models and malware, stay caught there. Clean files come out at the bottom, and only they are published or put in the game folder." width="880"></a>
+</p>
+
+New and changed files are looked at **before you publish them**, and once more on **each player's computer** before they
+reach the game folder, whether they came from your server or from other players. One bad file stops the whole release or
+update, and you are told which file and why.
+
+Add [ClamAV](https://www.clamav.net), a free malware scanner, and it looks at them too: **Install ClamAV** in the app's
+Settings, or `deltapatcher clamav` in a terminal. What is looked for, and what it cannot promise:
+[Security](SECURITY.md#the-file-check-and-clamav).
 
 ## Get it
 

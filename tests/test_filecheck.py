@@ -12,7 +12,7 @@ from unittest import mock
 
 from helpers import TempCase, read, snapshot, write
 
-from deltapatcher import client, config, filecheck, publish
+from deltapatcher import clamav, client, config, filecheck, publish
 
 PE = b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + bytes(64)
 
@@ -121,7 +121,7 @@ class Clam(TempCase):
         write(self.p("a.txt"), "a")
         write(self.p("b.txt"), "b")
         self.log = []
-        with mock.patch.object(filecheck, "clamscan", lambda: "clamscan" if there else ""), \
+        with mock.patch.object(clamav, "command", lambda: ["clamscan"] if there else []), \
                 mock.patch.object(subprocess, "Popen", side_effect=start):
             return filecheck.Check(setting).look([("x/a.txt", self.p("a.txt")), ("x/b.txt", self.p("b.txt"))], self.log.append)
 

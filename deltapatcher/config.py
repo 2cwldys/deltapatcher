@@ -174,8 +174,8 @@ SCHEMA = [
                                      "damaged GoldSrc model or map, and a zip that writes outside its folder are "
                                      "refused."),
     ("general", "clamav", "auto", "auto: the file check also lets ClamAV look at them when it is installed on this "
-                                  "computer; yes: always, and nothing passes without it; no: never. DeltaPatcher does "
-                                  "not come with ClamAV."),
+                                  "computer (deltapatcher clamav install fetches it); yes: always, and nothing passes "
+                                  "without it; no: never."),
     ("general", "torrents", "allow", "allow: a project its publisher shares by torrent may also download from other "
                                      "players, and seeds only where you say yes; refuse: DeltaPatcher never uses "
                                      "BitTorrent, whatever a project, its publisher or auto_update says (a project "

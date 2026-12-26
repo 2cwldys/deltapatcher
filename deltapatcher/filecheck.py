@@ -6,8 +6,8 @@ A blob's SHA-256 says that it is the file the publisher released. This says some
 - a GoldSrc model (.mdl) or a map or texture file (.bsp, .wad) of GoldSrc or Quake with a number that leads out of the
   file is refused: a game follows those numbers without asking, which is how a file made for it can take a game over;
 - a zip (.zip, .pk3, .pk4 and the like) that names a file outside the folder it is unpacked into is refused;
-- ClamAV, when it is installed, looks at every file (the setting clamav). DeltaPatcher starts it as a program of its own
-  and never ships it.
+- ClamAV, when it is installed, looks at every file (the setting clamav). It is a program of its own, which
+  DeltaPatcher fetches when it is asked to (clamav.py) and does not contain.
 
 Only the files a release adds or changes are looked at. Nothing in them is run, unpacked or repaired, and any file of
 another kind passes: this cannot say that a file is safe, only that it is not one of the above. Python's standard
@@ -15,12 +15,13 @@ library only.
 """
 
 import os
-import shutil
 import struct
 import subprocess
 import tempfile
 import time
 import zipfile
+
+from . import clamav as clam
 
 NOWINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 CLAMAV = ("auto", "yes", "no")
@@ -255,31 +256,19 @@ class Model:
 
 # ---- ClamAV ---------------------------------------------------------------------------------------------------------
 
-def clamscan():
-    """ClamAV's clamscan on this computer, or ''."""
-    found = shutil.which("clamscan")
-    if found:
-        return found
-    if os.name == "nt":
-        for base in (os.environ.get("ProgramW6432"), os.environ.get("ProgramFiles")):
-            path = os.path.join(base, "ClamAV", "clamscan.exe") if base else ""
-            if path and os.path.isfile(path):
-                return path
-    return ""
-
-
 def scan(program, files, cancel=None):
-    """{file: the name ClamAV gives what it found in it}. CheckError when it could not look at all of them, or when
-    `cancel` was set."""
+    """program: clamav.command(). {file: the name ClamAV gives what it found in it}. CheckError when it could
+    not look at all of them, or when `cancel` was set."""
     with tempfile.TemporaryDirectory(prefix="deltapatcher-scan-") as tmp:
         listed, said = os.path.join(tmp, "files.txt"), os.path.join(tmp, "said.txt")
         with open(listed, "w", encoding="utf-8", newline="\n") as f:
             f.write("".join(p + "\n" for p in files))
         with open(said, "wb") as out:
             try:
-                p = subprocess.Popen([program, "--no-summary", "--infected", "--stdout", "--max-filesize=2000M",
+                p = subprocess.Popen([*program, "--no-summary", "--infected", "--stdout", "--max-filesize=2000M",
                                       "--max-scansize=2000M", "--file-list=" + listed],
-                                     stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, creationflags=NOWINDOW)
+                                     stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, creationflags=NOWINDOW,
+                                     env=clam.environment(program))
             except OSError as e:
                 raise CheckError("ClamAV did not start: %s" % (e.strerror or e))
             try:
@@ -307,6 +296,11 @@ def scan(program, files, cancel=None):
 
 # ---- a release ------------------------------------------------------------------------------------------------------
 
+def uses_clamav(cfg):
+    """Whether the settings let ClamAV look at files, when it is there."""
+    return bool(cfg.get("check_files", True)) and cfg.get("clamav") != "no"
+
+
 class Check:
     """How files are looked at: `clamav` auto (when it is installed), yes (always: without it nothing passes) or no."""
 
@@ -328,10 +322,11 @@ class Check:
         return sorted(bad.items())
 
     def _scan(self, items, bad, log, cancel):
-        program = clamscan()
+        program = clam.command()
         if not program:
             if self.clamav == "yes":
-                raise CheckError("ClamAV is not installed, and the setting clamav = yes wants every file looked at by it")
+                raise CheckError("ClamAV is not installed, and the setting clamav = yes wants every file looked at by it. "
+                                 "Get it with %s" % clam.how_to())
             return
         big = [r for r, f in items if os.path.getsize(f) >= SCAN_MOST]
         if big:
@@ -342,6 +337,7 @@ class Check:
                 paths.setdefault(os.path.abspath(full), []).append(rel)
         if not paths:
             return
+        clam.keep_fresh(log)
         log("ClamAV looks at %d file%s" % (len(paths), "" if len(paths) == 1 else "s"))
         try:
             found = scan(program, sorted(paths), cancel)

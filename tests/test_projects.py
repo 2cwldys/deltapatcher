@@ -577,7 +577,7 @@ class Menu(TempCase):
         return rc, out.getvalue()
 
     def test_one_project_shows_no_project_choices(self):
-        rc, text = self.menu(["4", "0", "8", "0"])                           # Projects, back; a number not there
+        rc, text = self.menu(["4", "0", "9", "0"])                           # Projects, back; a number not there
         self.assertEqual(rc, 0)
         for listed in ("  1  Release a new version", "  4  Projects", "  5  Open the wiki", "  6  Update DeltaPatcher",
                        "  7  Type commands yourself", "  0  Exit", "  1  Add projects from a project file",

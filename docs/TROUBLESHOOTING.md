@@ -52,7 +52,9 @@ Messages are shown in the window's log and, from the command line, on the screen
 | `X: Y is not in Z (yet)` | A file or folder in *Leave out* or *Players keep their own copy* is not in the release folder. Harmless; remove it from the list if it is gone for good. |
 | `X is not inside the folder you publish` | `--leave-out` and `--protect` take paths inside the release folder (or a pattern such as `*.log`). |
 | `... refused, and nothing was published: ...` | The [file check](PUBLISHING.md#the-file-check) refused these files, and says why behind each name. Put a sound copy of the file in the release folder, or leave it out. If you know that it is right: `--no-file-check`. |
-| `ClamAV could not look at the files: ...` | ClamAV is installed and did not do its work; most often it has no signatures yet (run its `freshclam`). With `clamav = auto` the release or update goes on without it, with `yes` it stops. |
+| `ClamAV could not look at the files: ...` | ClamAV is installed and did not do its work; most often it has no signatures yet (run its `freshclam`, or `deltapatcher clamav update` for the one DeltaPatcher installed). With `clamav = auto` the release or update goes on without it, with `yes` it stops. |
+| `ClamAV's build does not run on this system (...)` | Its makers build it for newer systems (on Linux: Ubuntu 22.04, Debian 12 or newer). Install your system's own with its package manager; DeltaPatcher finds it. |
+| `ClamAV's signatures could not be fetched: ...` | No connection to `database.clamav.net`, or it asked this computer to wait. Before a scan this is only a warning, and the signatures of the last time are used. |
 | `X cannot be published: ...` | A file name that cannot be used on every system (a device name like `CON`, a name ending in a dot or space, a `:`). Rename it. |
 | `skipped X (a link or junction)` | Links are never followed. Copy the real files into the release folder. |
 | `nothing changed since the last publish` | Not an error: the manifest stays as it was. |

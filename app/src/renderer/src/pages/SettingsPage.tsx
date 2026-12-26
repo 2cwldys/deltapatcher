@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronUp, FileText, FolderKanban, FolderOpen, Info, Magnet, RotateCcw, Settings2, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react'
+import { ChevronDown, ChevronUp, FileText, FolderKanban, FolderOpen, Info, Magnet, RotateCcw, Settings2, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react'
 import { running, SchemaItem, useApp, Value } from '../store/app'
 import { removeProject, resetAll, sentences } from '../store/projectActions'
 import { folderNameProblem } from '../store/folders'
 import { sizeProblem } from '../store/backups'
 import { followed, updateFromProblem } from '../store/updateFrom'
 import { useFold } from '../store/folds'
+import { clamWords } from '../store/clamav'
 import { HIDDEN, splitMore, wordsOf } from '../store/settingWords'
 import { copiesBytes, copiesFolder, portProblem, seedsProblem, torrentNameProblem, torrentSwitches } from '../store/seeding'
 import BackupsSection from '../components/BackupsSection'
@@ -45,7 +46,8 @@ function Setting(props: { s: SchemaItem; blocked?: string }): JSX.Element {
   const s = props.s
   const words = wordsOf(s.key)
   if (CHOICES[s.key]) {
-    return <SettingChoice setting={s.key} label={words.label} showSetting hint={sentences(s.what)} line={words.line} options={CHOICES[s.key]} />
+    const choice = <SettingChoice setting={s.key} label={words.label} showSetting hint={sentences(s.what)} line={words.line} options={CHOICES[s.key]} />
+    return s.key === 'clamav' ? <div className="min-w-0">{choice}<ClamAv /></div> : choice
   }
   if (typeof s.default === 'boolean') {
     return <SettingToggle setting={s.key} label={words.label} showSetting hint={sentences(s.what)} line={words.line} blocked={props.blocked} />
@@ -144,6 +146,38 @@ function SeedCopies(props: { s: SchemaItem }): JSX.Element {
       </div>
       {problem ? <p className="hint text-rose-300">{problem}</p> : line && <p className="hint">{line}</p>}
       {bytes !== null && <p className="hint">{`The seed copies take ${human(bytes)} now.`}</p>}
+    </div>
+  )
+}
+
+// ClamAV itself, under its setting: whether it is here, and a button that fetches it from its makers (or takes away the
+// one DeltaPatcher fetched). A system's own is only named.
+function ClamAv(): JSX.Element | null {
+  const now = useApp((s) => s.clam)
+  const doing = useApp((s) => s.clamDoing)
+  const stopped = useApp((s) => s.stopped)
+  const busy = useApp((s) => s.busy)
+  const act = useApp((s) => s.clamAct)
+  useEffect(() => {
+    void useApp.getState().loadClam()
+  }, [])
+  if (!now) return null
+  const off = Boolean(doing || busy) || stopped
+  const words = clamWords(now)
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Chip kind={now.installed ? 'ok' : 'muted'}>{words.here}</Chip>
+      {words.install && (
+        <Button small icon={ShieldCheck} disabled={off} onClick={() => void act('install')}
+          title="From its makers, Cisco Talos. A program of its own, under the GNU GPL version 2">
+          {doing === 'install' ? 'Installing...' : words.install}
+        </Button>
+      )}
+      {now.own && (
+        <Button small variant="ghost" icon={Trash2} disabled={off} onClick={() => void act('remove')}
+          title="Delete the ClamAV DeltaPatcher installed, with its signatures">{doing === 'remove' ? 'Removing...' : 'Remove'}</Button>
+      )}
+      {words.line && <p className="hint w-full">{words.line}</p>}
     </div>
   )
 }

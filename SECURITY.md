@@ -131,9 +131,9 @@ so.
 ## Who answers for what is installed
 
 DeltaPatcher is a tool for moving files. It installs exactly what a publisher released, checked byte by
-byte against that publisher's manifest, and nothing else. It never judges what a file holds (it looks inside
-an archive only to reuse the pieces a player already has), so it cannot tell whether a release is safe,
-lawful, properly licensed, or what anyone expected.
+byte against that publisher's manifest, and nothing else. The file check above refuses a few kinds of bad file,
+and ClamAV what it knows, on the computer that has them on. Neither can tell whether a release is safe, lawful,
+properly licensed, or what anyone expected.
 
 - **A publisher answers for what they release**: the files, the right to share them, and what they do on
   the computers they reach. DeltaPatcher only carries them.

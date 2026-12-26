@@ -1,5 +1,5 @@
 """What the Builds workflow publishes: a branch's builds (what tools/stamp_build.py writes into one, and
-tools/publish_branch.py) and the release of a tag (tools/publish_release.py)."""
+tools/publish_branch.py) and the release of a new version (tools/publish_release.py)."""
 
 import contextlib
 import io
@@ -39,7 +39,7 @@ class Stamp(TempCase):
 
     def test_as_given(self):
         self.assertEqual(self.stamped("--branch", "main", "--commit", NEW), ("main", NEW))
-        self.assertEqual(self.stamped("--branch", "", "--commit", NEW), ("", NEW))       # a tag, a pull request
+        self.assertEqual(self.stamped("--branch", "", "--commit", NEW), ("", NEW))       # a pull request
         self.assertEqual(self.stamped("--branch", "it's \"odd\"", "--commit", NEW), ("it's \"odd\"", NEW))
         for bad in (["--branch", "main"], ["--branch", "main", "--commit", "1234"]):
             with self.assertRaises(SystemExit):
@@ -91,44 +91,58 @@ class FakeGh(object):
 
 
 class Release(TempCase):
-    def release(self, there=None, tag="v" + __version__, leave_out=(), more=()):
+    BEFORE = {"tag_name": "v0.0.9"}
+
+    def release(self, there=None, before=BEFORE, tagged=OLD, leave_out=(), more=(), commit=NEW):
+        """What gh is asked to do for a push of `commit`: `there` is this version's release, `tagged` its tag's commit, and
+        `before` the newest release."""
         self.runs = getattr(self, "runs", 0) + 1
         folder = self.p("files-%d" % self.runs)
         for n in [n % __version__ for n in NAMES if n not in leave_out] + list(more):
             write(os.path.join(folder, n), n)
-        text = self.p("text.md")
-        write(text, "what is new")
         calls = []
 
         def gh(*args):
             calls.append(args)
-            if args[0] == "api":
-                return (0, json.dumps(there), "") if there else (1, "", "gh: Not Found (HTTP 404)")
-            return 0, "", ""
-        with mock.patch.object(publish_branch, "gh", gh), mock.patch.object(publish_release.version, "notes", return_value=text), \
-                contextlib.redirect_stdout(io.StringIO()):
-            publish_release.main(["--repo", "o/r", "--tag", tag, folder])
+            if args[0] != "api":
+                return 0, "", ""
+            answer = before if args[1].endswith("/latest") else {"object": {"sha": tagged}} if "/git/ref/" in args[1] else there
+            return (0, json.dumps(answer), "") if answer else (1, "", "gh: Not Found (HTTP 404)")
+        with mock.patch.object(publish_branch, "gh", gh), contextlib.redirect_stdout(io.StringIO()):
+            publish_release.main(["--repo", "o/r", "--commit", commit, folder])
         return [(c[:3], sorted(os.path.basename(x) for x in c[3:] if x.startswith(folder)), c) for c in calls if c[0] == "release"]
 
-    def test_a_tag_makes_the_release_with_every_file(self):
-        (what, files, args), = self.release()
-        self.assertEqual(what, ("release", "create", "v" + __version__))
-        self.assertEqual(files, sorted(n % __version__ for n in NAMES))              # under their own names
-        self.assertIn("--verify-tag", args)
-        self.assertFalse({"--prerelease", "--draft"} & set(args))
+    def test_a_higher_version_makes_the_release_with_every_file(self):
+        for before in (self.BEFORE, None):                                           # None: the first release of all
+            (what, files, args), = self.release(before=before)
+            self.assertEqual(what, ("release", "create", "v" + __version__))
+            self.assertEqual(files, sorted(n % __version__ for n in NAMES))          # under their own names
+            self.assertEqual(args[args.index("--target") + 1], NEW)                  # the tag goes on the commit that was built
+            self.assertFalse({"--prerelease", "--draft"} & set(args))
+
+    def test_any_other_push_changes_nothing(self):
+        there = {"assets": [{"name": NAMES[0] % __version__}]}
+        self.assertEqual(self.release(there), [])                                    # released, from an earlier commit
+        self.assertEqual(self.release(before={"tag_name": "v99.0.0"}), [])           # below the newest release
 
     def test_a_release_made_by_hand_is_given_what_it_lacks(self):
         there = {"body": "their own text", "assets": [{"name": NAMES[0] % __version__}]}
-        (what, files, _args), = self.release(there)
+        (what, files, _args), = self.release(there, tagged=NEW)
         self.assertEqual(what, ("release", "upload", "v" + __version__))
         self.assertEqual(files, sorted(n % __version__ for n in NAMES[1:]))
-        self.assertEqual(self.release({"assets": [{"name": n % __version__} for n in NAMES]}), [])
+        self.assertEqual(self.release({"assets": [{"name": n % __version__} for n in NAMES]}, tagged=NEW), [])
 
     def test_nothing_is_published_when_something_is_wrong(self):
-        for wrong in ({"tag": "v0.0.1"}, {"leave_out": NAMES[3:4]}, {"more": ["notes.txt"]},
+        for wrong in ({"commit": "1234"}, {"leave_out": NAMES[3:4]}, {"more": ["notes.txt"]},
                       {"more": ["DeltaPatcher-0.0.1-setup.exe"]}):
             with self.assertRaises(SystemExit, msg=wrong):
                 self.release(**wrong)
+
+    def test_github_does_not_answer(self):
+        def gh(*args):
+            return 1, "", "HTTP 404" if "/tags/" in args[1] else "HTTP 500"
+        with mock.patch.object(publish_branch, "gh", gh), self.assertRaises(SystemExit):
+            publish_release.main(["--repo", "o/r", "--commit", NEW, self.p("none")])
 
 
 class Publish(TempCase):

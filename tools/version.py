@@ -3,8 +3,11 @@
     python tools/version.py 1.4.2            set the version to 1.4.2, everywhere it is written
     python tools/version.py                  the version, and a check that every place agrees
     python tools/version.py patch            or minor, or major: the next one (0.2.0 -> 0.2.1, 0.3.0, 1.0.0)
-    python tools/version.py --tag v1.4.2     the check, and the tag must name this version, whose release text must be
-                                             there: packaging/releases/1.4.2.md (the Builds workflow)
+    python tools/version.py --text           the check, and the text of this version's release must be written:
+                                             packaging/releases/1.4.2.md (the Builds workflow)
+
+A bump also starts that text, in the form every release has. Once it is written and pushed to main, the Builds workflow
+makes the release by itself.
 
 The version lives in deltapatcher/__init__.py (__version__); pyproject.toml reads it from there. The app's
 app/package.json and app/package-lock.json carry a copy, because electron-builder names the app's files
@@ -82,12 +85,33 @@ def set_version(new):
         write(path, text)
 
 
+# what every release's text has around what is new; the check refuses it until TO_WRITE is replaced
+TO_WRITE = "WRITE WHAT IS NEW HERE"
+TEXT = """<img width="64" height="64" alt="logo" src="https://github.com/user-attachments/assets/e1e2adc6-f136-4efc-9d89-2d443c8d9086" />
+
+### **v%(new)s**
+
+Fully functional, self contained Python engine with a TypeScript and JavaScript Electron front end.
+
+You can serve files locally, or set them up on a VPS automatically, and serve updates.
+Players only download what changed, and every file is checked by its SHA-256.
+
+</br>
+
+> - %(to_write)s
+
+**Full Changelog**: https://github.com/2cwldys/deltapatcher/compare/v%(old)s...v%(new)s
+
+<img width="1024" height="576" alt="social-preview" src="https://github.com/user-attachments/assets/3ca7155d-d118-4836-8447-47ee97529620" />
+"""
+
+
 def notes(version):
     """The text of a version's release on GitHub."""
     return os.path.join(ROOT, "packaging", "releases", version + ".md")
 
 
-def check(tag=""):
+def check(text=False):
     found = copies()
     version = found["deltapatcher/__init__.py"]
     wrong = {k: v for k, v in found.items() if v != version}
@@ -96,17 +120,14 @@ def check(tag=""):
     if wrong:
         sys.exit("the version differs from deltapatcher/__init__.py (%s): run  python tools/version.py %s"
                  % (version, version))
-    if tag and tag.lstrip("v") != version:
-        sys.exit("the tag %s does not name this version (%s): bump it first (python tools/version.py %s)"
-                 % (tag, version, tag.lstrip("v")))
-    if tag and not os.path.isfile(notes(version)):
+    if text and (not os.path.isfile(notes(version)) or TO_WRITE in read(notes(version))):
         sys.exit("write the release's text first: packaging/releases/%s.md" % version)
     return version
 
 
 def main(argv):
-    if argv[:1] == ["--tag"]:
-        print("DeltaPatcher %s" % check(argv[1] if len(argv) > 1 else ""))
+    if argv == ["--text"]:
+        print("DeltaPatcher %s" % check(text=True))
         return
     if not argv:
         print("DeltaPatcher %s (every copy agrees)" % check())
@@ -116,7 +137,9 @@ def main(argv):
     set_version(new)
     check()
     print("DeltaPatcher %s -> %s: deltapatcher/__init__.py, app/package.json, app/package-lock.json" % (old, new))
-    print("Write packaging/releases/%s.md, commit and push. Once Builds has passed, the tag v%s makes the release." % (new, new))
+    if not os.path.exists(notes(new)):
+        write(notes(new), TEXT % {"new": new, "old": old, "to_write": TO_WRITE})
+    print("Say what is new in packaging/releases/%s.md, then commit and push to main: Builds makes the release." % new)
 
 
 if __name__ == "__main__":

@@ -174,11 +174,10 @@ not tracked by git.
    (`deltapatcher/__init__.py`, `app/package.json` and its lock file; `pyproject.toml` reads it from the
    code). `patch`, `minor` or `major` instead of a number gives the next one; `python tools/version.py`
    alone shows the version and checks that every copy agrees.
-2. **Write what is new** in `packaging/releases/0.0.0.md`: the release's text on GitHub. **Commit and push** to `main`.
-3. **Wait for the *Builds* run** (the repository's **Actions** tab) to pass on Windows, Linux and macOS.
-4. **Tag it**: `git tag v0.0.0`, then `git push origin v0.0.0` (the tag must name the same version, or the build stops).
-5. **The release makes itself**: *Builds* runs once more for the tag, and when all three systems have passed it publishes
-   the release with your text and every file:
+2. **Write what is new** in `packaging/releases/0.0.0.md`, which step 1 started for you: the release's text on GitHub.
+3. **Commit and push** to `main`. **The release makes itself**: once *Builds* (the repository's **Actions** tab) has passed on
+   Windows, Linux and macOS, the files it built become the release `v0.0.0`, with its tag and your text. Do not make the tag
+   yourself. A push that does not raise the version makes no release.
 
    | System | Files |
    | --- | --- |
@@ -187,10 +186,10 @@ not tracked by git.
    | Linux | `DeltaPatcher-0.0.0.AppImage`, `DeltaPatcher-0.0.0-linux-x64.tar.gz`, `deltapatcher-0.0.0-cli-linux-x64.tar.gz` |
 
    Every file carries the version in its name.
-6. **Everyone on an older version is offered it**: the app shows **Update DeltaPatcher**, and the command
+4. **Everyone on an older version is offered it**: the app shows **Update DeltaPatcher**, and the command
    line says `deltapatcher self-update`. They find the files by these names, so keep them as they are. Those who
    follow a branch are not: they have its newer build already, or get the next one.
-7. **Add its compatibility fixture**, so every later version is tested against what this one writes:
+5. **Add its compatibility fixture**, so every later version is tested against what this one writes:
    `git archive v0.0.0 deltapatcher | tar -x -C ../dp-0.0.0`, then
    `python tests/fixtures/compat/make_fixture.py ../dp-0.0.0 0.0.0`, and commit the new folder.
 

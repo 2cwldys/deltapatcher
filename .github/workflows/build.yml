@@ -5,12 +5,12 @@ name: Builds
 
 # A push or pull request builds only when it changes one of the paths below: the engine, the app, the tests, the
 # packaging, the dependencies, the tools this workflow runs, or this file. Anything else (guides, README files,
-# pictures, examples) builds nothing. A tag always builds (GitHub applies no path filter to a tag), and so does Run
-# workflow. The guides the engine carries for its MCP server are taken in by the next build.
+# pictures, examples) builds nothing. Run workflow always builds. A tag builds nothing: the push to main that raises the
+# version is built once, and those files become its release (the last job). The guides the engine carries for its MCP server
+# are taken in by the next build.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths:
       - "deltapatcher/**"
       - "app/**"
@@ -78,12 +78,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
-      # every copy of the version agrees, and a release tag (v1.2.3) names the same version
+      # every copy of the version agrees, and its release's text is written: said now, not once everything is built
       - name: the version
-        shell: bash
-        env:
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-        run: python tools/version.py --tag "$TAG"
+        run: python tools/version.py --text
       # the tests with only what running the engine needs (requirements.txt), so a missing package shows
       # here; each failing test also becomes an annotation, readable without signing in to GitHub.
       # libtorrent too (requirements-torrent.txt): DP_REQUIRE_TORRENT=1 makes a torrent test that cannot run fail,
@@ -106,7 +103,7 @@ jobs:
           cat tests.log
           if [ $rc -ne 0 ]; then $VPY tools/ci_annotate.py tests.log; fi
           exit $rc
-      # every build says which branch and commit it is from; a tag's and a pull request's name no branch
+      # every build says which branch and commit it is from; a pull request's names no branch
       - name: the engine (PyInstaller)
         shell: bash
         env:
@@ -175,13 +172,13 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: python3 tools/publish_branch.py --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --commit "$GITHUB_SHA" --run "$GITHUB_RUN_NUMBER" files
 
-  # A tag v1.2.3 makes the release of that version, with every system's files, once they are built and tested. Its text is
-  # packaging/releases/1.2.3.md. Only this job may write to the repository, and it runs nothing but tools/publish_release.py
-  # and gh.
+  # A push to main with a version above the newest release makes that release, tag and all, from the files this run built and
+  # tested. Its text is packaging/releases/<version>.md. Any other push: the job looks, and changes nothing. It may write to
+  # the repository, and it runs nothing but tools/publish_release.py and gh.
   release:
     name: the release
     needs: build
-    if: github.ref_type == 'tag' && github.event_name == 'push' && !github.event.repository.fork
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !github.event.repository.fork
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -198,5 +195,4 @@ jobs:
       - name: publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: python3 tools/publish_release.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" files
+        run: python3 tools/publish_release.py --repo "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" files

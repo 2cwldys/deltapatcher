@@ -1,5 +1,7 @@
 """tools/version.py: every copy of the version agrees, and setting it writes them all and nothing else."""
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -41,17 +43,33 @@ class Version(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 tool.bumped("0.2.0", bad)
 
-    def test_a_tag_names_this_version_and_its_text_is_there(self):
+    def test_a_release_needs_its_text(self):
         now = tool.current()
+        self.assertEqual(tool.check(text=True), now)                                # this version's own is written
         with tempfile.TemporaryDirectory() as tmp:
             there = os.path.join(tmp, "text.md")
             with mock.patch.object(tool, "notes", return_value=there):
-                with self.assertRaises(SystemExit):
-                    tool.check("v" + now)
-                open(there, "w").close()
-                self.assertEqual(tool.check("v" + now), now)
-                with self.assertRaises(SystemExit):
-                    tool.check("v99.0.0")
+                for text in (None, tool.TEXT % {"new": now, "old": "0.0.1", "to_write": tool.TO_WRITE}):
+                    if text:
+                        tool.write(there, text)
+                    with self.assertRaises(SystemExit):
+                        tool.check(text=True)
+                    self.assertEqual(tool.check(), now)
+                tool.write(there, text.replace(tool.TO_WRITE, "it is faster"))
+                self.assertEqual(tool.check(text=True), now)
+
+    def test_a_bump_starts_the_text_and_keeps_one_that_is_there(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            there = os.path.join(tmp, "text.md")
+            with mock.patch.object(tool, "notes", return_value=there), mock.patch.object(tool, "set_version"), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                tool.main(["98.0.1"])
+                text = tool.read(there)
+                self.assertIn("### **v98.0.1**", text)
+                self.assertIn("compare/v%s...v98.0.1" % tool.current(), text)
+                tool.write(there, "written already")
+                tool.main(["98.0.1"])
+                self.assertEqual(tool.read(there), "written already")
 
     def test_setting_it_writes_every_copy_and_nothing_else(self):
         tmp = tempfile.mkdtemp()
@@ -71,10 +89,7 @@ class Version(unittest.TestCase):
                 changed = [a for a, b in zip(old, new) if a != b]
                 self.assertEqual(len(changed), 2 if k == "LOCK" else 1, (k, changed))
             json.loads(tool.read(paths["LOCK"]))
-            with mock.patch.object(tool, "notes", return_value=paths["INIT"]):
-                self.assertEqual(tool.check("v9.8.7"), "9.8.7")
-            with self.assertRaises(SystemExit):
-                tool.check("v9.8.8")                    # a release tag that names another version
+            self.assertEqual(tool.check(), "9.8.7")
 
 
 if __name__ == "__main__":

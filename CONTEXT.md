@@ -157,8 +157,8 @@ such as a passphrase with `--passphrase-stdin`. The full list is at the top of `
   `selfupdate.offer()` alone decides what is offered, for the command line, the menu and the app. Releases are
   compared by number, a branch's builds by commit: every build carries its branch and commit
   (`tools/stamp_build.py`), and GitHub says which of two commits is ahead, so a copy is never offered an older
-  one. A release's files are built from its tag (`tools/publish_release.py`) and name no branch; some were a build of
-  `main`, so a commit its own version's release tag contains is that release too. A branch's newest build is a
+  one. A push to `main` that raises the version makes the release from the files it built (`tools/publish_release.py`): they
+  say `main`, so a commit its own version's release tag contains is that release. A branch's newest build is a
   pre-release (`tools/publish_branch.py`), because a workflow's own artifacts need a GitHub account to download
   and pre-releases are never "latest", so older DeltaPatchers do not see them. A git clone is only ever moved
   forward by git: never stashed, reset or switched.

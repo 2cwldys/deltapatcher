@@ -41,6 +41,18 @@ class Version(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 tool.bumped("0.2.0", bad)
 
+    def test_a_tag_names_this_version_and_its_text_is_there(self):
+        now = tool.current()
+        with tempfile.TemporaryDirectory() as tmp:
+            there = os.path.join(tmp, "text.md")
+            with mock.patch.object(tool, "notes", return_value=there):
+                with self.assertRaises(SystemExit):
+                    tool.check("v" + now)
+                open(there, "w").close()
+                self.assertEqual(tool.check("v" + now), now)
+                with self.assertRaises(SystemExit):
+                    tool.check("v99.0.0")
+
     def test_setting_it_writes_every_copy_and_nothing_else(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
@@ -59,7 +71,8 @@ class Version(unittest.TestCase):
                 changed = [a for a, b in zip(old, new) if a != b]
                 self.assertEqual(len(changed), 2 if k == "LOCK" else 1, (k, changed))
             json.loads(tool.read(paths["LOCK"]))
-            self.assertEqual(tool.check("v9.8.7"), "9.8.7")
+            with mock.patch.object(tool, "notes", return_value=paths["INIT"]):
+                self.assertEqual(tool.check("v9.8.7"), "9.8.7")
             with self.assertRaises(SystemExit):
                 tool.check("v9.8.8")                    # a release tag that names another version
 

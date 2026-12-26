@@ -171,12 +171,11 @@ not tracked by git.
    (`deltapatcher/__init__.py`, `app/package.json` and its lock file; `pyproject.toml` reads it from the
    code). `patch`, `minor` or `major` instead of a number gives the next one; `python tools/version.py`
    alone shows the version and checks that every copy agrees.
-2. **Commit and push** to `main`.
+2. **Write what is new** in `packaging/releases/0.0.0.md`: the release's text on GitHub. **Commit and push** to `main`.
 3. **Wait for the *Builds* run** (the repository's **Actions** tab) to pass on Windows, Linux and macOS.
-4. **Download its artifacts**: on the run's **Summary** page, under **Artifacts**: `deltapatcher-Windows`,
-   `deltapatcher-Linux` and `deltapatcher-macOS`, one zip each.
-5. **Make the release**: **Releases** > **Draft a new release**, tag `v0.0.0` (the tag must name the same
-   version, or the build stops), and attach every file from the three zips:
+4. **Tag it**: `git tag v0.0.0`, then `git push origin v0.0.0` (the tag must name the same version, or the build stops).
+5. **The release makes itself**: *Builds* runs once more for the tag, and when all three systems have passed it publishes
+   the release with your text and every file:
 
    | System | Files |
    | --- | --- |
@@ -209,7 +208,7 @@ release, so nobody on the releases is offered it.
   choose something else.
 
 The files carry the version, the branch and the commit: `DeltaPatcher-0.0.0-main-1a2b3c4-setup.exe`. Never attach
-them to a release: a release takes the files of the *Builds* run, as above.
+them to a release: a release gets files of its own, as above.
 
 </details>
 

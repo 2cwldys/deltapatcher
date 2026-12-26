@@ -4,7 +4,7 @@
 #      engine as a folder for the app (PyInstaller, self-contained: no Python needed to run either)
 #   2. the app:    dist/app/ (Linux: AppImage and tar.gz; macOS: dmg and zip), with the engine inside
 #   3. the release files: dist/release/, both named for a GitHub release
-#      (dist/ is not tracked by git: upload the files in dist/release/ to a release yourself)
+#      (dist/ is not tracked by git: a pushed tag makes the release, README)
 #
 #   ./build.sh                 all of it
 #   ./build.sh --test          run the tests first

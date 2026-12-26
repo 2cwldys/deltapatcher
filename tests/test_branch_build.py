@@ -1,4 +1,5 @@
-"""A branch's builds: what tools/stamp_build.py writes into one, and how tools/publish_branch.py publishes it."""
+"""What the Builds workflow publishes: a branch's builds (what tools/stamp_build.py writes into one, and
+tools/publish_branch.py) and the release of a tag (tools/publish_release.py)."""
 
 import contextlib
 import io
@@ -16,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import TempCase, write  # noqa: E402
 from deltapatcher import __version__, selfupdate  # noqa: E402
 import publish_branch  # noqa: E402  (tools/publish_branch.py)
+import publish_release  # noqa: E402  (tools/publish_release.py)
 import stamp_build  # noqa: E402  (tools/stamp_build.py)
 
 OLD, NEW = "a" * 40, "b" * 40
@@ -86,6 +88,47 @@ class FakeGh(object):
         if self.release:
             assert self.whole(), "%s left half a build" % what
         return 0, "", ""
+
+
+class Release(TempCase):
+    def release(self, there=None, tag="v" + __version__, leave_out=(), more=()):
+        self.runs = getattr(self, "runs", 0) + 1
+        folder = self.p("files-%d" % self.runs)
+        for n in [n % __version__ for n in NAMES if n not in leave_out] + list(more):
+            write(os.path.join(folder, n), n)
+        text = self.p("text.md")
+        write(text, "what is new")
+        calls = []
+
+        def gh(*args):
+            calls.append(args)
+            if args[0] == "api":
+                return (0, json.dumps(there), "") if there else (1, "", "gh: Not Found (HTTP 404)")
+            return 0, "", ""
+        with mock.patch.object(publish_branch, "gh", gh), mock.patch.object(publish_release.version, "notes", return_value=text), \
+                contextlib.redirect_stdout(io.StringIO()):
+            publish_release.main(["--repo", "o/r", "--tag", tag, folder])
+        return [(c[:3], sorted(os.path.basename(x) for x in c[3:] if x.startswith(folder)), c) for c in calls if c[0] == "release"]
+
+    def test_a_tag_makes_the_release_with_every_file(self):
+        (what, files, args), = self.release()
+        self.assertEqual(what, ("release", "create", "v" + __version__))
+        self.assertEqual(files, sorted(n % __version__ for n in NAMES))              # under their own names
+        self.assertIn("--verify-tag", args)
+        self.assertFalse({"--prerelease", "--draft"} & set(args))
+
+    def test_a_release_made_by_hand_is_given_what_it_lacks(self):
+        there = {"body": "their own text", "assets": [{"name": NAMES[0] % __version__}]}
+        (what, files, _args), = self.release(there)
+        self.assertEqual(what, ("release", "upload", "v" + __version__))
+        self.assertEqual(files, sorted(n % __version__ for n in NAMES[1:]))
+        self.assertEqual(self.release({"assets": [{"name": n % __version__} for n in NAMES]}), [])
+
+    def test_nothing_is_published_when_something_is_wrong(self):
+        for wrong in ({"tag": "v0.0.1"}, {"leave_out": NAMES[3:4]}, {"more": ["notes.txt"]},
+                      {"more": ["DeltaPatcher-0.0.1-setup.exe"]}):
+            with self.assertRaises(SystemExit, msg=wrong):
+                self.release(**wrong)
 
 
 class Publish(TempCase):

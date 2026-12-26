@@ -4,7 +4,7 @@
        engine as a folder for the app (PyInstaller, self-contained: no Python needed to run either)
     2. the app:    dist\app\DeltaPatcher-<version>-portable.exe and -setup.exe (Electron, with the engine inside)
     3. the release files: dist\release\, both named for a GitHub release
-       (dist\ is not tracked by git: upload the files in dist\release\ to a release yourself)
+       (dist\ is not tracked by git: a pushed tag makes the release, README)
 
     powershell -ExecutionPolicy Bypass -File build.ps1            all of it
     powershell -ExecutionPolicy Bypass -File build.ps1 -Test      run the tests first

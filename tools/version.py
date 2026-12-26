@@ -3,7 +3,8 @@
     python tools/version.py 1.4.2            set the version to 1.4.2, everywhere it is written
     python tools/version.py                  the version, and a check that every place agrees
     python tools/version.py patch            or minor, or major: the next one (0.2.0 -> 0.2.1, 0.3.0, 1.0.0)
-    python tools/version.py --tag v1.4.2     the check, and the tag must name this version (the Builds workflow)
+    python tools/version.py --tag v1.4.2     the check, and the tag must name this version, whose release text must be
+                                             there: packaging/releases/1.4.2.md (the Builds workflow)
 
 The version lives in deltapatcher/__init__.py (__version__); pyproject.toml reads it from there. The app's
 app/package.json and app/package-lock.json carry a copy, because electron-builder names the app's files
@@ -81,6 +82,11 @@ def set_version(new):
         write(path, text)
 
 
+def notes(version):
+    """The text of a version's release on GitHub."""
+    return os.path.join(ROOT, "packaging", "releases", version + ".md")
+
+
 def check(tag=""):
     found = copies()
     version = found["deltapatcher/__init__.py"]
@@ -93,6 +99,8 @@ def check(tag=""):
     if tag and tag.lstrip("v") != version:
         sys.exit("the tag %s does not name this version (%s): bump it first (python tools/version.py %s)"
                  % (tag, version, tag.lstrip("v")))
+    if tag and not os.path.isfile(notes(version)):
+        sys.exit("write the release's text first: packaging/releases/%s.md" % version)
     return version
 
 
@@ -108,7 +116,7 @@ def main(argv):
     set_version(new)
     check()
     print("DeltaPatcher %s -> %s: deltapatcher/__init__.py, app/package.json, app/package-lock.json" % (old, new))
-    print("Commit and push: the Build run's files carry %s. Tag the release v%s." % (new, new))
+    print("Write packaging/releases/%s.md, commit and push. Once Builds has passed, the tag v%s makes the release." % (new, new))
 
 
 if __name__ == "__main__":

@@ -157,8 +157,8 @@ such as a passphrase with `--passphrase-stdin`. The full list is at the top of `
   `selfupdate.offer()` alone decides what is offered, for the command line, the menu and the app. Releases are
   compared by number, a branch's builds by commit: every build carries its branch and commit
   (`tools/stamp_build.py`), and GitHub says which of two commits is ahead, so a copy is never offered an older
-  one. A release is made of files a build of `main` made, so "built from main" does not tell a branch's build from
-  a release: a commit its own version's release tag contains is that release. A branch's newest build is a
+  one. A release's files are built from its tag (`tools/publish_release.py`) and name no branch; some were a build of
+  `main`, so a commit its own version's release tag contains is that release too. A branch's newest build is a
   pre-release (`tools/publish_branch.py`), because a workflow's own artifacts need a GitHub account to download
   and pre-releases are never "latest", so older DeltaPatchers do not see them. A git clone is only ever moved
   forward by git: never stashed, reset or switched.
@@ -173,7 +173,8 @@ server for AI assistants, statistics for publishers, backups of the live release
 that follow their publisher, torrents beside HTTP, private project files to release a project from another
 computer, and archives rebuilt from the files inside them a player has (zip, tar, 7z and RAR). A compatibility
 test keeps what each released version wrote working. Version 0.3.1 repairs uploads and the host key check
-with the OpenSSH that comes with Windows 11, torrents without a free port, and slow downloads.
+with the OpenSSH that comes with Windows 11, torrents without a free port, and slow downloads. Version 0.4.0 looks
+at files before they are published or put in place, with ClamAV when it is wanted, and can follow a branch.
 
 ## Where it is going
 

@@ -28,7 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && deltapatcher-cli --no-log version
 ```
 
-The second line asks for the newest release; write ` && v=0.3.1 \` there instead to pin one version. Keep
+The second line asks for the newest release; write ` && v=0.4.0 \` there instead to pin one version. Keep
 `ca-certificates`: it is what https checks against.
 
 **Alpine, ARM, or an older system**: install the Python package instead. Updating needs nothing but Python

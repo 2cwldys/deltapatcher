@@ -572,7 +572,8 @@ your comments. Which file is used:
 **Projects**: that file is also the Default project. Every `.ini` in the `projects` folder beside it is a
 project, and so is any settings file listed in `project_files`. A project's file holds its own settings only:
 `[project]` (`title`, and the `description`, `website`, `install_hint` and `install_folder` shown with it and
-carried by project files), `[update]`,
+carried by project files; `project_clamav`: `no` keeps [ClamAV](PUBLISHING.md#clamav) away from this project's files, and no
+project file carries it), `[update]`,
 `[publish]`, `[server]`, `[backup]` and `[torrent]` (`torrent`: share it by torrent; `torrent_id`, kept by
 DeltaPatcher; `torrent_name`; `seeds`; `seed`: seed it here; `seed_copy`: `yes`, the default, seeds from a copy
 of its release kept for seeding, `no` straight from its folder). DeltaPatcher's own stay in the main file:

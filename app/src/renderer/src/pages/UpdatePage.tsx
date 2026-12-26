@@ -7,7 +7,9 @@ import { ask } from '../store/modal'
 import { showChanges } from '../store/projectActions'
 import { hasWhatChanged, nameLines } from '../store/publisher'
 import { rebuiltLine, toDownload } from '../store/download'
-import { Banner, Button, Card, Chip, Field, Stat, human } from '../components/ui'
+import { clamHere } from '../store/clamav'
+import { wordsOf } from '../store/settingWords'
+import { Banner, Button, Card, Chip, Field, SettingToggle, Stat, human } from '../components/ui'
 import PublisherPrompt from '../components/PublisherPrompt'
 
 interface Result extends UpdateResult {
@@ -63,6 +65,7 @@ export default function UpdatePage(): JSX.Element {
   // the Projects page is checking or updating this project (on its own, or in Update all)
   const elsewhere = useApp((s) => s.runs[s.project])
   const blocked = running(elsewhere)
+  const scans = useApp((s) => clamHere(s.clam, s.settings))
   const stopped = Boolean(busy) || blocked
 
   const rollback = async (): Promise<void> => {
@@ -84,6 +87,7 @@ export default function UpdatePage(): JSX.Element {
             hint={'The folder to bring up to date.\nFiles you added yourself are never removed.'} />
           <Field label="Publisher key (optional)" setting="trust_key" placeholder="ed25519:..." mono
             hint={"Paste the key the publisher gave you: only releases they signed are installed.\nEmpty: the first signed release's key is trusted, and only that key after it."} />
+          {scans && <SettingToggle setting="project_clamav" {...wordsOf('project_clamav')} />}
         </div>
         {blocked && elsewhere && (
           <div className="mt-5">

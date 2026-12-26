@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clamUpdate, clamWords } from '../src/renderer/src/store/clamav.ts'
+import { clamHere, clamUpdate, clamWords } from '../src/renderer/src/store/clamav.ts'
 
 const none = { installed: false, own: false, version: '', newest: '1.5.5', system: '', signatures: 0, can_install: true, download_bytes: 352000000, how: 'deltapatcher clamav install' }
 
@@ -12,6 +12,15 @@ test('the ClamAV line says what is here, and the button what it would do', () =>
   assert.equal(clamWords({ ...here, installed: false, signatures: 0 }).install, 'Finish installing')
   assert.deepEqual(clamWords({ ...none, installed: true, system: '/usr/bin/clamscan' }), { here: "This computer's ClamAV is used", install: '', line: '' })
   assert.deepEqual(clamWords({ ...none, can_install: false, how: 'brew install clamav' }), { here: 'Not installed', install: '', line: 'To install it: brew install clamav.' })
+})
+
+test('a project can leave ClamAV out only where it looks at files at all', () => {
+  const here = { ...none, installed: true }
+  assert.equal(clamHere(here, { check_files: true, clamav: 'auto' }), true)
+  assert.equal(clamHere(here, { clamav: 'no' }), false)
+  assert.equal(clamHere(here, { check_files: false }), false)
+  assert.equal(clamHere(none, {}), false)
+  assert.equal(clamHere(null, {}), false)
 })
 
 test('a newer ClamAV is told of only for the one DeltaPatcher fetched, and only when it is used', () => {

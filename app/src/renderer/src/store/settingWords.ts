@@ -22,6 +22,7 @@ export const WORDS: Record<string, SettingWords> = {
   install_hint: { label: 'Where it goes', line: 'Said to players as they pick its folder.' },
   install_folder: { label: 'Its folder name', line: 'The folder it goes into, inside the one a player picks.', more: true },
   follow_publisher: { label: 'Ask me when the publisher changes this project', line: 'Nothing changes until you apply it.' },
+  project_clamav: { label: 'ClamAV looks at this project', line: 'Off: never, for a publisher you trust. The other checks stay on.' },
   // Update
   source_url: { label: 'Source', line: 'Where releases come from: an address or a folder.' },
   install_dir: { label: 'Folder', line: 'The folder to keep up to date.' },

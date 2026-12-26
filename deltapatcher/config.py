@@ -51,6 +51,10 @@ SCHEMA = [
                                           "where it goes, its address or its publisher key, as its releases give them. "
                                           "Nothing changes until you apply it, and your folder, its name here and your "
                                           "own settings never do (yes/no). no: never asked."),
+    ("project", "project_clamav", True, "Let ClamAV look at this project's files, when the setting clamav lets it look at "
+                                        "any (yes/no). no: never at this project's, for a publisher you trust whose files "
+                                        "it is wrong about; the rest of the file check stays on. It is this computer's "
+                                        "own: no project file and no release carries it."),
     ("project", "publisher_accepted", "", "Kept by DeltaPatcher: the publisher's details of this project as you last "
                                           "accepted them, so a check sees what the publisher changed since."),
     ("project", "publisher_not_now", "", "Kept by DeltaPatcher: the publisher's change you answered Not now, by its "
@@ -175,7 +179,7 @@ SCHEMA = [
                                      "refused."),
     ("general", "clamav", "auto", "auto: the file check also lets ClamAV look at them when it is installed on this "
                                   "computer (deltapatcher clamav install fetches it); yes: always, and nothing passes "
-                                  "without it; no: never."),
+                                  "without it; no: never. A project can leave it out for itself (project_clamav)."),
     ("general", "torrents", "allow", "allow: a project its publisher shares by torrent may also download from other "
                                      "players, and seeds only where you say yes; refuse: DeltaPatcher never uses "
                                      "BitTorrent, whatever a project, its publisher or auto_update says (a project "

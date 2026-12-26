@@ -17,6 +17,11 @@ export function clamUpdate(s: ClamStatus | null, settings: Record<string, unknow
   return { from: s.version, to: s.newest }
 }
 
+// whether the Update page has the switch that leaves this project out: only where ClamAV looks at files at all
+export function clamHere(s: ClamStatus | null, settings: Record<string, unknown>): boolean {
+  return Boolean(s?.installed) && settings.check_files !== false && settings.clamav !== 'no'
+}
+
 export function clamWords(s: ClamStatus): { here: string; install: string; line: string } {
   const ready = s.own && s.signatures > 0
   const here = ready ? `ClamAV ${s.version} is installed` : s.installed ? "This computer's ClamAV is used" : 'Not installed'

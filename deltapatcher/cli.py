@@ -474,12 +474,15 @@ def cmd_publish(a, cfg):
     shared, made = torrent_release(a, cfg, signer)
     details = publisher.release_object(project_of(a), cfg, signing.public_key_text(signer) if signer else "", notes, say)
     repack_archives = cfg["repack_archives"] if a.repack_archives is None else a.repack_archives
+    check = filecheck.of(cfg, a.no_file_check)
     res = publish.publish(src, store, name, version, rules["protect"], prune=not a.no_prune,
                           progress=OUT.progress, log=say, signer=signer, htaccess=not a.no_htaccess,
                           leave_out=rules["leave out"], cancel=USER_CANCEL, project=details, extra=shared,
-                          repack_archives=bool(repack_archives), check=filecheck.of(cfg, a.no_file_check))
+                          repack_archives=bool(repack_archives), check=check)
     OUT.end()
-    if filecheck.uses_clamav(cfg) and not a.no_file_check and not clamav.command():
+    if check and left_out(cfg):
+        say(left_out(cfg))
+    elif check and check.clamav != "no" and not clamav.command():
         say("ClamAV did not look at these files: it is not installed. To add it:  deltapatcher clamav")
     if signer is None:
         say("Not signed. Players can check who made a release when you publish with --sign.", "warn")
@@ -586,6 +589,13 @@ def cmd_release(a, cfg):
     else:
         say("Save the address players update from to see it here:  deltapatcher config set public_url=https://...")
     return out
+
+
+def left_out(cfg):
+    """The line that says ClamAV looks at other projects and not at this one, or ''."""
+    if cfg["project_clamav"] or not filecheck.uses_clamav(cfg) or not clamav.command():
+        return ""
+    return "ClamAV does not look at this project's files (project_clamav = no)."
 
 
 def cmd_self_update(a, cfg):
@@ -765,11 +775,14 @@ def update_one(a, cfg, out, cancel):
                 "a trusted network." % url)
     headers = dict(h.split(":", 1) for h in (a.header or []) if ":" in h)
     headers = {k.strip(): v.strip() for k, v in headers.items()}
+    check = filecheck.of(cfg, a.no_file_check)
+    if check and not a.check and left_out(cfg):
+        out.say(left_out(cfg))
     known_key = publisher.project_key(trust, install)        # before the update: a first signed release is pinned by it
     try:
         plan = client.update(url, install, check_only=a.check, workers=max(1, workers), headers=headers,
                              progress=out.progress, log=out.say, cancel=cancel, trust_key=trust, source=source,
-                             torrent=side, check=filecheck.of(cfg, a.no_file_check))
+                             torrent=side, check=check)
     finally:
         if source is not None:
             source.close()

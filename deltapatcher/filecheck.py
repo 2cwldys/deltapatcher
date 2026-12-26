@@ -27,8 +27,7 @@ NOWINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 CLAMAV = ("auto", "yes", "no")
 SCAN_MOST = 2000 << 20              # ClamAV itself looks at no file of 2 GB or more
 MODEL_MOST = 256 << 20              # a model is read into memory: a larger one is no model a game loads
-WAY_OUT = ("If you know the files are right, --no-file-check goes on without this check once, and the setting "
-           "check_files = no turns it off")
+FOUND = "ClamAV: "                  # what the reason of a file ClamAV names begins with
 SHOWN = 8                           # how many refused files a message names
 
 PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tga", ".dds", ".webp", ".ico", ".pcx", ".tif", ".tiff")
@@ -297,7 +296,7 @@ def scan(program, files, cancel=None):
 # ---- a release ------------------------------------------------------------------------------------------------------
 
 def uses_clamav(cfg):
-    """Whether the settings let ClamAV look at files, when it is there."""
+    """Whether the settings let ClamAV look at files, when it is there; a project may still leave it out."""
     return bool(cfg.get("check_files", True)) and cfg.get("clamav") != "no"
 
 
@@ -348,7 +347,7 @@ class Check:
             return
         for full, name in found.items():
             for rel in paths[full]:
-                bad[rel] = "ClamAV: " + name
+                bad[rel] = FOUND + name
 
 
 def shown(files):
@@ -357,6 +356,17 @@ def shown(files):
     return text + ("; and %d more" % (len(files) - SHOWN) if len(files) > SHOWN else "")
 
 
+def way_out(files):
+    """What a person who knows that these refused files are right can do: no more than it takes."""
+    if all(why.startswith(FOUND) for _rel, why in files):
+        return ("If you trust where they come from, turn ClamAV off for this project (the setting project_clamav = no): "
+                "the other checks stay on")
+    return ("If you know the files are right, --no-file-check goes on without this check once, and the setting "
+            "check_files = no turns it off")
+
+
 def of(cfg, off=False):
-    """The Check the settings ask for (check_files, clamav), or None."""
-    return None if off or not cfg.get("check_files", True) else Check(str(cfg.get("clamav") or "auto"))
+    """The Check a project's settings ask for (check_files, clamav, project_clamav), or None."""
+    if off or not cfg.get("check_files", True):
+        return None
+    return Check(str(cfg.get("clamav") or "auto") if cfg.get("project_clamav", True) else "no")

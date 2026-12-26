@@ -453,7 +453,7 @@ def _check_files(check, plan, cdir, log, cancel):
         except OSError:
             pass
     raise UpdateError("%d file%s refused, and nothing was changed: %s. Tell its publisher. %s" % (
-        len(refused), " was" if len(refused) == 1 else "s were", filecheck.shown(refused), filecheck.WAY_OUT))
+        len(refused), " was" if len(refused) == 1 else "s were", filecheck.shown(refused), filecheck.way_out(refused)))
 
 
 def update(url, install, check_only=False, workers=4, headers=None, progress=None, log=None, cancel=None,

@@ -85,10 +85,14 @@ in the menu.
 For releases, install it on the computer that publishes and set `clamav` to `yes`: then nothing goes out unscanned. Players
 who do not have it still get everything else the check looks for. More: [The file check and ClamAV](../SECURITY.md#the-file-check-and-clamav).
 
-**When ClamAV is wrong about a file** and you trust where it came from, turn ClamAV off: Settings, **ClamAV looks at them
-too**, **Never**, or `deltapatcher config set clamav=no`. The rest of the file check stays on. Set it back afterwards with
-**If installed** or `clamav=auto`. Everyone decides this for their own computer: a publisher who turns it off does not
-turn it off for players.
+**When ClamAV is wrong about a file** and you trust where it came from, turn ClamAV off for that project: **ClamAV looks at
+this project** on its **Update** page (there once ClamAV is installed), or
+`deltapatcher --project "Its name" config set project_clamav=no`. It goes for the project's updates and for releases you
+publish from it. Your other projects are still scanned, and the rest of the file check stays on for this one too. `yes` turns
+it back on.
+
+To turn ClamAV off for every project: Settings, **ClamAV looks at them too**, **Never** (`clamav=no`). Everyone decides both for
+their own computer: no project file and no release carries them, so a publisher cannot turn ClamAV off for players.
 
 ClamAV is under the GNU GPL version 2 and stays a program of its own; DeltaPatcher starts it and does not contain it. Its
 source, at the very version that is installed, is the submodule `tools/submodules/clamav` (a clone leaves it out; fetch it

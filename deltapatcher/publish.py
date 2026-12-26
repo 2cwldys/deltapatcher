@@ -387,7 +387,7 @@ def _check_files(check, entries, old, blob_dir, stored, log, cancel):
         if not refused:
             return
         text = "%d file%s refused, and nothing was published: %s. %s" % (
-            len(refused), " was" if len(refused) == 1 else "s were", filecheck.shown(refused), filecheck.WAY_OUT)
+            len(refused), " was" if len(refused) == 1 else "s were", filecheck.shown(refused), filecheck.way_out(refused))
     except filecheck.CheckError as e:
         refused = e.files
         text = STOPPED if cancel is not None and cancel.is_set() else "nothing was published: %s" % e

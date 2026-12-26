@@ -1,6 +1,8 @@
 """The file check (filecheck.py): what it refuses, and that a refused file is neither published nor put in place."""
 
+import contextlib
 import io
+import json
 import os
 import random
 import struct
@@ -17,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from helpers import TempCase, read, snapshot, write  # noqa: E402
 
-from deltapatcher import clamav, client, config, filecheck, publish  # noqa: E402
+from deltapatcher import clamav, cli, client, config, filecheck, presets, projects, publish  # noqa: E402
 
 PE = b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + bytes(64)
 
@@ -211,6 +213,78 @@ class InARelease(TempCase):
         self.assertIsNone(filecheck.of(cfg, off=True))
         self.assertIsNone(filecheck.of({**cfg, "check_files": False}))
         self.assertEqual(filecheck.of({**cfg, "clamav": "yes"}).clamav, "yes")
+        self.assertEqual(filecheck.of({**cfg, "clamav": "yes", "project_clamav": False}).clamav, "no")
+
+
+class OneProject(TempCase):
+    """ClamAV left out for one project, and for that one alone. ClamAV is a stand-in that names every file with "bad" in it."""
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (("command", lambda: ["clamscan"]), ("keep_fresh", lambda log: None), ("outdated", lambda: "")):
+            p = mock.patch.object(clamav, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.object(filecheck, "scan", lambda program, files, cancel=None: {f: "Test.Thing" for f in files if b"bad" in read(f)})
+        p.start()
+        self.addCleanup(p.stop)
+        write(self.p("src", "a.txt"), "a bad word")
+        publish.publish(self.p("src"), self.p("store"), "Game", "1")
+        self.trusted, self.other = projects.new("Trusted"), projects.new("Other")
+        for p in (self.trusted, self.other, None):
+            config.save({"source_url": self.p("store"), "install_dir": self.p("game", p.title if p else "Default")}, p)
+
+    def run_json(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(sys, "stdin", io.StringIO("")):
+            rc = cli.main(["--json", "--no-log", *argv])
+        return rc, out.getvalue()
+
+    def update(self, name):
+        rc, said = self.run_json("--project", name, "update")
+        return rc == 0, os.path.isfile(self.p("game", name, "a.txt")), said
+
+    def test_it_is_left_out_for_that_project_alone(self):
+        self.assertEqual(self.update("Trusted")[:2], (False, False))
+        self.assertIn("project_clamav = no", self.update("Trusted")[2])                 # the way out it names
+        self.assertEqual(self.run_json("--project", "Trusted", "config", "set", "project_clamav=no")[0], 0)
+        ok, there, said = self.update("Trusted")
+        self.assertEqual((ok, there), (True, True), said)
+        self.assertIn("ClamAV does not look at this project's files", said)
+        for name in ("Other", "Default"):
+            ok, there, said = self.update(name)
+            self.assertEqual((ok, there), (False, False), said)
+            self.assertIn("Test.Thing", said)
+            self.assertNotIn("does not look", said)
+        rc, said = self.run_json("update", "--all")                                      # each by its own setting
+        self.assertEqual((rc == 0, said.count("Test.Thing") > 0), (False, True))
+
+    def test_the_other_checks_stay_on(self):
+        config.save({"project_clamav": False}, self.trusted)
+        write(self.p("src", "player.mdl"), model(corner=3))
+        publish.publish(self.p("src"), self.p("store"), "Game", "2")
+        ok, there, said = self.update("Trusted")
+        self.assertEqual((ok, there), (False, False))
+        self.assertIn("player.mdl", said)
+        self.assertIn("--no-file-check", said)
+
+    def test_a_release_goes_by_its_own_project_too(self):
+        for name, off, rc in (("Trusted", True, 0), ("Other", False, 1)):
+            config.save({"project_clamav": not off, "publish_src": self.p("src"), "store_dir": self.p("out-" + name), "name": name, "version": "1"},
+                        projects.resolve(name))
+            self.assertEqual(self.run_json("--project", name, "publish")[0], rc, name)
+
+    def test_it_stays_on_this_computer(self):
+        config.save({"project_clamav": False, "publish_src": self.p("src"), "public_url": "https://game.example.com/"}, self.trusted)
+        self.assertNotIn("project_clamav = no", read(config.path()).decode())             # its own file, not everyone's
+        out = self.p("Trusted.deltapatch")
+        rc, said = self.run_json("project", "export", "--out", out, "Trusted")
+        self.assertEqual(rc, 0, said)
+        self.assertNotIn(b"clamav", read(out).lower())
+        self.assertNotIn("clamav", json.dumps(presets.private_part(config.load(self.trusted), "")).lower())
+        self.assertNotIn("clamav", " ".join(presets.FIELDS + tuple(k for _s, keys in presets.PRIVATE_FIELDS for k in keys)))
+        write(self.trusted.path, read(self.trusted.path).replace(b"project_clamav = no", b"project_clamav = maybe"))
+        self.assertTrue(config.load(self.trusted)["project_clamav"])                      # a typo never turns it off
 
 
 if __name__ == "__main__":

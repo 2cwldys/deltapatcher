@@ -18,7 +18,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from deltapatcher import client, deploy, publish, serve, ssh, source  # noqa: E402
+from deltapatcher import client, deploy, hashing, publish, serve, ssh, source  # noqa: E402
 from deltapatcher.manifest import Manifest, ManifestError, check_path  # noqa: E402
 from helpers import TempCase, read, write  # noqa: E402
 from test_deploy import REMOTE, FakeSftp  # noqa: E402
@@ -184,6 +184,36 @@ class Publish(TempCase):
         publish.publish(self.p("src"), self.p("store"), "G", "2")
         self.assertEqual(read(self.p("store", "manifest.json")), cur)
         self.assertEqual(read(self.p("store", "manifest.previous.json")), prev)
+
+
+class ChangedWithinAMoment(TempCase):
+    """A file changed twice within one step of the file system's clock, to the same size: its time tells nothing."""
+
+    def again(self, path, data):
+        st = os.stat(path)
+        write(path, data)
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+    def test_the_change_is_released_and_an_update_puts_it_right(self):
+        write(self.p("src", "a.txt"), b"one")
+        publish.publish(self.p("src"), self.p("store"), "G", "1")
+        self.again(self.p("src", "a.txt"), b"two")
+        publish.publish(self.p("src"), self.p("store"), "G", "2")
+        client.update(self.p("store"), self.p("game"))
+        self.assertEqual(read(self.p("game", "a.txt")), b"two")
+        self.again(self.p("game", "a.txt"), b"six")
+        client.update(self.p("store"), self.p("game"))
+        self.assertEqual(read(self.p("game", "a.txt")), b"two")
+
+    def test_a_file_left_alone_is_read_once(self):
+        path = self.p("a.txt")
+        for age, reads in ((0, 2), (1, 2), (60, 1), (-60, 1)):              # seconds since its last change
+            write(path, b"one")
+            os.utime(path, (time.time() - age,) * 2)
+            cache = hashing.HashCache(self.p("hashes.json"))
+            with mock.patch.object(hashing, "sha256_file", side_effect=hashing.sha256_file) as read_it:
+                self.assertEqual(cache.hash("a", path), cache.hash("a", path))
+            self.assertEqual(read_it.call_count, reads, age)
 
 
 class Deploys(TempCase):

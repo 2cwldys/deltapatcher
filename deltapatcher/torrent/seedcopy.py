@@ -1017,9 +1017,10 @@ def _bring(root, f, sha, paths, install_dir, cache, fcache, check, needs, tick):
         if not is_copy(root):
             raise CopyGone()                            # nothing is written into a folder that is not a copy
         try:
+            sure = hashing.settled(st)
             got = _put(src, part, f.size, needs, check, tick)
             st2 = folder._stat(src)
-            if st2 is not None and (st2.st_size, st2.st_mtime_ns) == (st.st_size, st.st_mtime_ns):
+            if sure and st2 is not None and (st2.st_size, st2.st_mtime_ns) == (st.st_size, st.st_mtime_ns):
                 fcache.put(p, st, got)
             if got != sha:
                 continue                                # it changed while it was copied: not offered

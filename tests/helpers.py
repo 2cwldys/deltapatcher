@@ -26,6 +26,12 @@ def read(path):
         return f.read()
 
 
+def forget(path):
+    """Remove a cache a test wants gone, if it is there: hashes of files written a moment ago are not kept in one."""
+    if os.path.exists(path):
+        os.remove(path)
+
+
 def snapshot(folder):
     """{relative path: sha256} of every file, leaving out DeltaPatcher's own .deltapatcher folder."""
     out = {}

@@ -488,7 +488,6 @@ def publish(src, store, name="", version="", protect=None, prune=True, progress=
             if got != sha:
                 # the file changed between the hash and the copy: the copy is what we publish
                 sha, blob = got, os.path.join(blob_dir, got)
-                cache.put(src + "|" + rel, os.stat(full), got)
             if os.path.isfile(blob):
                 os.remove(tmp)
             else:

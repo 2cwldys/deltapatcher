@@ -24,7 +24,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from helpers import TempCase, read, snapshot, write  # noqa: E402  (first: settings and logs go to a sandbox)
+from helpers import TempCase, forget, read, snapshot, write  # noqa: E402  (first: settings and logs go to a sandbox)
 from deltapatcher import (backup, cli, client, config, deploy, hashing, presets, projects, publish,  # noqa: E402
                           publisher, serve, signing, torrent)
 from deltapatcher.manifest import Manifest  # noqa: E402
@@ -1739,7 +1739,7 @@ class SeedCopies(Base):
                 mock.patch.object(seedcopy, "_clone", return_value=False):
             self.assertEqual(seedcopy.fill(copy, files, self.p("game"), [man]), (0, 0, ""))
         self.assertEqual(os.listdir(os.path.join(copy, "blobs")), [a])            # the wrong copy went, no .part
-        os.remove(self.p("game", ".deltapatcher", "hashes.json"))                  # b.bin is not known as changed
+        forget(self.p("game", ".deltapatcher", "hashes.json"))                  # b.bin is not known as changed
         cloned = []
 
         def clone_other_bytes(src, dst):                                          # the file changed as it was cloned

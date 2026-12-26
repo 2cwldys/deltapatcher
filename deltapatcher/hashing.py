@@ -7,6 +7,7 @@ import threading
 import time
 
 CHUNK = 1 << 20
+TIME_STEP = 2 * 10 ** 9         # ns: the longest step a file system counts modification times in (FAT and exFAT)
 
 
 def sha256_file(path):
@@ -44,8 +45,16 @@ def copy_hashing(src, dst):
     return h.hexdigest(), size
 
 
+def settled(st):
+    """Whether any change of the file from now on shows in its modification time. A file last changed a moment ago can
+    change again within the same step of the file system's clock (some milliseconds on Linux, two seconds on a USB
+    stick) and look the same: what is read of it now is right, and is not remembered."""
+    return abs(time.time_ns() - st.st_mtime_ns) > TIME_STEP
+
+
 class HashCache(object):
-    """{key: [size, mtime_ns, sha256]}, saved as JSON. A hit needs the same size AND mtime."""
+    """{key: [size, mtime_ns, sha256]}, saved as JSON. A hit needs the same size AND mtime. Only a file that is
+    settled() before it is read goes in."""
 
     def __init__(self, path):
         self.path = path
@@ -74,9 +83,10 @@ class HashCache(object):
         st = os.stat(path)
         sha = self.get(key, st)
         if sha is None:
+            sure = settled(st)
             sha, _ = sha256_file(path)
             st2 = os.stat(path)
-            if (st2.st_size, st2.st_mtime_ns) == (st.st_size, st.st_mtime_ns):
+            if sure and (st2.st_size, st2.st_mtime_ns) == (st.st_size, st.st_mtime_ns):
                 self.put(key, st, sha)
         return sha
 

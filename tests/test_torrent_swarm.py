@@ -23,7 +23,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from helpers import TempCase, read, snapshot, write  # noqa: E402  (first: settings and logs go to a sandbox)
+from helpers import TempCase, forget, read, snapshot, write  # noqa: E402  (first: settings and logs go to a sandbox)
 from deltapatcher import USER_AGENT, cli, config, presets, projects, serve, signing, torrent  # noqa: E402
 from deltapatcher.manifest import Manifest  # noqa: E402
 from deltapatcher.torrent import item  # noqa: E402
@@ -930,7 +930,7 @@ class _Crawl(object):
 class SlowMapping(Base):
     def test_a_pause_asked_while_a_big_folder_is_looked_at(self):
         _pub, p = self.setup_player(copy=False)
-        os.remove(self.p("game", ".deltapatcher", "hashes.json"))                # every file is hashed again
+        forget(self.p("game", ".deltapatcher", "hashes.json"))                # every file is hashed again
         from deltapatcher.torrent import folder, pause, seed
         run = seed.Run([(p, config.load(p))], dict(config.load(), torrent_port=0), lambda t, s=None: None,
                        lambda rows: None, threading.Event(), ip="127.0.0.87")
@@ -954,7 +954,7 @@ class SlowMapping(Base):
 
     def test_an_update_from_another_process_while_a_big_folder_is_looked_at(self):
         _pub, p = self.setup_player(copy=False)
-        os.remove(self.p("game", ".deltapatcher", "hashes.json"))
+        forget(self.p("game", ".deltapatcher", "hashes.json"))
         write(self.p("src", "readme.txt"), "two\n")
         self.publish("Mod", "2.0")
         from deltapatcher.torrent import folder, seed

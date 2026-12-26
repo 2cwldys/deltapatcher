@@ -131,6 +131,7 @@ def _hash(cache, key, path, check):
     sha = cache.get(key, st)
     if sha is not None:
         return sha
+    sure = hashing.settled(st)
     h = hashlib.sha256()
     with open(path, "rb") as f:
         while True:
@@ -142,7 +143,7 @@ def _hash(cache, key, path, check):
             h.update(b)
     sha = h.hexdigest()
     st2 = os.stat(path)
-    if (st2.st_size, st2.st_mtime_ns) == (st.st_size, st.st_mtime_ns):
+    if sure and (st2.st_size, st2.st_mtime_ns) == (st.st_size, st.st_mtime_ns):
         cache.put(key, st, sha)
     return sha
 

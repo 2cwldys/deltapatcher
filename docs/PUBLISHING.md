@@ -49,6 +49,22 @@ What happens:
 - Blobs that neither manifest names any more are deleted from the store (`--no-prune` keeps them).
 - Publishing exactly the same files again changes nothing, and the manifest keeps its date.
 
+### The file check
+
+Before a release is published, DeltaPatcher looks at every file that is new or changed in it. A player's DeltaPatcher
+looks at them again after the download and before anything in the game folder changes. A file is refused when:
+
+- its name says picture, sound, map, model, text or archive and it is a program inside;
+- it is a GoldSrc model (`.mdl`), a map (`.bsp`) or a texture file (`.wad`) of GoldSrc or Quake with a number in it that
+  leads out of the file. Games follow such numbers without asking, so a file made for it can do harm;
+- it is a zip (`.zip`, `.pk3`, `.pk4` and the like) that holds a file with a place outside the folder it is unpacked into;
+- ClamAV finds something in it, when ClamAV is installed on that computer. DeltaPatcher does not come with ClamAV; it
+  starts the `clamscan` it finds.
+
+When one is refused, nothing is published, or nothing in the folder changes, and the message names the files and why.
+Any other file passes: the check does not say that a file is safe. The settings are `check_files` (`yes`) and `clamav`
+(`auto`; `yes`: nothing passes without ClamAV; `no`: never), and `--no-file-check` leaves the check out once.
+
 ### Big archives
 
 A file of 8 MiB or more that is a zip (a `.pk3`, `.zip`, `.jar` and any other), a tar, a 7z or a RAR (DeltaPatcher

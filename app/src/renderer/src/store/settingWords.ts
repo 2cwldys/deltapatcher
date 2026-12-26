@@ -76,6 +76,8 @@ export const WORDS: Record<string, SettingWords> = {
   parallel_updates: { label: 'Projects updated at once', line: 'How many projects Update all runs at the same time.', more: true },
   check_every_hours: { label: 'Hours between checks', line: 'Every project is checked at the start, then this often.' },
   auto_update: { label: 'Update by themselves', line: 'Projects with an update are updated when they are checked.' },
+  check_files: { label: 'Check files', line: 'Before a release goes out, and before an update is put in place.' },
+  clamav: { label: 'ClamAV looks at them too', line: 'Always: nothing passes without it. DeltaPatcher does not come with it.', more: true },
   torrents: { label: 'Torrents', line: 'Refuse: DeltaPatcher never uses BitTorrent, whatever a project asks.' },
   torrent_port: { label: 'Torrent port', line: 'The port seeding listens on; 0: any free port.', more: true },
   seed_upload_kbps: { label: 'Upload limit', line: 'The most torrents send to others, in KB/s; 0: no limit.', more: true },

@@ -44,7 +44,7 @@ import threading
 import time
 import traceback
 
-from . import (APP_NAME, __version__, backup, client, config, deploy, logs, presets, projects, publish, publisher,
+from . import (APP_NAME, __version__, backup, client, config, deploy, filecheck, logs, presets, projects, publish, publisher,
                selfupdate, serve, signing, sourcecopy, ssh, stats, torrent)
 from .color import enable as color_enable
 from .color import paint, plain
@@ -477,7 +477,7 @@ def cmd_publish(a, cfg):
     res = publish.publish(src, store, name, version, rules["protect"], prune=not a.no_prune,
                           progress=OUT.progress, log=say, signer=signer, htaccess=not a.no_htaccess,
                           leave_out=rules["leave out"], cancel=USER_CANCEL, project=details, extra=shared,
-                          repack_archives=bool(repack_archives))
+                          repack_archives=bool(repack_archives), check=filecheck.of(cfg, a.no_file_check))
     OUT.end()
     if signer is None:
         say("Not signed. Players can check who made a release when you publish with --sign.", "warn")
@@ -732,7 +732,7 @@ def update_one(a, cfg, out, cancel):
     try:
         plan = client.update(url, install, check_only=a.check, workers=max(1, workers), headers=headers,
                              progress=out.progress, log=out.say, cancel=cancel, trust_key=trust, source=source,
-                             torrent=side)
+                             torrent=side, check=filecheck.of(cfg, a.no_file_check))
     finally:
         if source is not None:
             source.close()
@@ -2729,6 +2729,8 @@ def build_parser():
         sp.add_argument("--no-repack-archives", dest="repack_archives", action="store_false",
                         help="leave every archive as it is")
         sp.add_argument("--no-prune", action="store_true", help="keep blobs no release names")
+        sp.add_argument("--no-file-check", action="store_true",
+                        help="do not look at the new and changed files first (default: the settings check_files, clamav)")
         sp.add_argument("--notes", metavar="TEXT", help="what is new in this release, for players: plain text, at most "
                                                         "%d characters, shown with the files that changed"
                                                         % publisher.NOTES_MAX)
@@ -2778,6 +2780,9 @@ def build_parser():
         sp.add_argument("--workers", type=int, default=None,
                         help="downloads at the same time (default: the setting, else 4)")
         sp.add_argument("--header", action="append", help="an extra request header, 'Name: value' (repeatable)")
+        sp.add_argument("--no-file-check", action="store_true",
+                        help="do not look at the downloaded files before they are put in place (default: the settings "
+                             "check_files, clamav)")
         sp.add_argument("--all", action="store_true", help="every project with a folder to update, several at the same "
                                                            "time, each from its own settings")
         sp.add_argument("--jobs", type=int, metavar="N", help="with --all: how many projects at the same time (default: "

@@ -26,7 +26,8 @@ const SECTIONS: Record<string, string> = {
 const APP_SECTIONS = ['window', 'general']
 // settings that take one of a few words, never typed: the engine refuses anything else
 const CHOICES: Record<string, { value: string; label: string }[]> = {
-  torrents: [{ value: 'allow', label: 'Allow' }, { value: 'refuse', label: 'Refuse' }]
+  torrents: [{ value: 'allow', label: 'Allow' }, { value: 'refuse', label: 'Refuse' }],
+  clamav: [{ value: 'auto', label: 'If installed' }, { value: 'yes', label: 'Always' }, { value: 'no', label: 'Never' }]
 }
 // what is wrong with a typed value, said under it while it stays unsaved: the engine's own rules
 const CHECKS: Record<string, (v: string) => string> = {

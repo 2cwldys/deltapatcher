@@ -38,7 +38,7 @@ import sys
 import threading
 import time
 
-from . import hashing, logs, rebuild, signing
+from . import filecheck, hashing, logs, rebuild, signing
 from .manifest import Manifest, ManifestError
 from .publish import human
 from .source import Source, SourceError
@@ -434,8 +434,30 @@ def check_signature(src, raw, state, trust_key, check_only, log, keep=None):
     return text
 
 
+def _check_files(check, plan, cdir, log, cancel):
+    """Lets `check` look at the downloaded files. UpdateError when it refuses one or could not look: the folder is as
+    it was, and a refused download is gone."""
+    entries = plan.add + plan.replace
+    try:
+        refused = check.look([(e.path, os.path.join(cdir, e.sha256)) for e in entries], log, cancel)
+    except filecheck.CheckError as e:
+        if cancel.is_set():
+            raise SourceError("stopped")
+        raise UpdateError("nothing was changed: %s" % e)
+    if not refused:
+        return
+    names = {path for path, _why in refused}
+    for sha in {e.sha256 for e in entries if e.path in names}:
+        try:
+            os.remove(os.path.join(cdir, sha))
+        except OSError:
+            pass
+    raise UpdateError("%d file%s refused, and nothing was changed: %s. Tell its publisher. %s" % (
+        len(refused), " was" if len(refused) == 1 else "s were", filecheck.shown(refused), filecheck.WAY_OUT))
+
+
 def update(url, install, check_only=False, workers=4, headers=None, progress=None, log=None, cancel=None,
-           keep_cache=False, trust_key=None, source=None, torrent=None):
+           keep_cache=False, trust_key=None, source=None, torrent=None, check=None):
     """Bring `install` up to the release at `url`. Returns the Plan.
 
     With check_only, nothing in the folder changes (an interrupted update is reported, not undone); its
@@ -452,6 +474,8 @@ def update(url, install, check_only=False, workers=4, headers=None, progress=Non
     and what is missing comes from the source); once the folder has the release, keep() keeps its manifest,
     signature, torrent and item in .deltapatcher/release/ for seeding. A seed run of the folder pauses while it
     changes.
+    `check`: a filecheck.Check that looks at every file the update adds or replaces once it is downloaded and before
+    the folder is touched. A refused one stops the update, and its download is deleted.
     """
     log = log or (lambda s: None)
     progress = progress or (lambda d, t, l: None)
@@ -625,6 +649,8 @@ def update(url, install, check_only=False, workers=4, headers=None, progress=Non
                 % (len(need), human(plan.fetch_bytes()), len(rebuilt), "" if len(rebuilt) == 1 else "s", human(total)))
         else:
             log("downloaded and checked %d blobs (%s)" % (len(need), human(total)))
+        if check is not None:
+            _check_files(check, plan, cdir, log, cancel)
         # a stop asked for now still finds the folder as it was
         if cancel.is_set():
             raise SourceError("stopped")

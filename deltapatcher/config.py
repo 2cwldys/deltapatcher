@@ -169,6 +169,13 @@ SCHEMA = [
                                      "file is always listed."),
     ("general", "current_project", "", "The project the app shows: its file's name in the projects folder, or its full "
                                        "path. Empty: Default."),
+    ("general", "check_files", True, "Look at new and changed files before a release is published and before an update "
+                                     "puts them in place (yes/no): a program named as a picture, sound or map, a "
+                                     "damaged GoldSrc model or map, and a zip that writes outside its folder are "
+                                     "refused."),
+    ("general", "clamav", "auto", "auto: the file check also lets ClamAV look at them when it is installed on this "
+                                  "computer; yes: always, and nothing passes without it; no: never. DeltaPatcher does "
+                                  "not come with ClamAV."),
     ("general", "torrents", "allow", "allow: a project its publisher shares by torrent may also download from other "
                                      "players, and seeds only where you say yes; refuse: DeltaPatcher never uses "
                                      "BitTorrent, whatever a project, its publisher or auto_update says (a project "
@@ -266,7 +273,8 @@ def ensure():
     return p
 
 
-CHOICES = {"deploy_mode": ("sftp", "folder", "local"), "torrents": ("allow", "refuse")}
+CHOICES = {"deploy_mode": ("sftp", "folder", "local"), "torrents": ("allow", "refuse"),
+           "clamav": ("auto", "yes", "no")}
 
 
 def _convert(key, raw):

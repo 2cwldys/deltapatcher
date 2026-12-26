@@ -24,7 +24,7 @@ import json
 import os
 import shutil
 
-from . import hashing, layouts, parts, repack, signing
+from . import filecheck, hashing, layouts, parts, repack, signing
 from .manifest import (BLOB_DIR, HEX64, MANIFEST_NAME, PARTS_DIR, PREVIOUS_NAME, Entry, Manifest, ManifestError,
                        check_path, rule_matches)
 from .torrent import pause
@@ -377,9 +377,32 @@ def _repacked(store, full, sha, rcache, pcache, cancel):
             os.remove(tmp)
 
 
+def _check_files(check, entries, old, blob_dir, stored, log, cancel):
+    """Lets `check` look at the files the release before did not have as they are now. PublishError when it refuses
+    one, or could not look; the blobs that were not in the store before (`stored`) are taken out first."""
+    known = {(e.path, e.sha256) for e in old.files.values()} if old is not None else ()
+    items = [(e.path, os.path.join(blob_dir, e.sha256)) for e in entries if (e.path, e.sha256) not in known]
+    try:
+        refused = check.look(items, log, cancel)
+        if not refused:
+            return
+        text = "%d file%s refused, and nothing was published: %s. %s" % (
+            len(refused), " was" if len(refused) == 1 else "s were", filecheck.shown(refused), filecheck.WAY_OUT)
+    except filecheck.CheckError as e:
+        refused = e.files
+        text = STOPPED if cancel is not None and cancel.is_set() else "nothing was published: %s" % e
+    for fn in os.listdir(blob_dir):
+        if fn not in stored and HEX64.match(fn):
+            try:
+                os.remove(os.path.join(blob_dir, fn))
+            except OSError:
+                pass
+    raise PublishError(text)
+
+
 def publish(src, store, name="", version="", protect=None, prune=True, progress=None, log=None,
             signer=None, htaccess=True, leave_out=None, cancel=None, project=None, extra=None,
-            repack_archives=False):
+            repack_archives=False, check=None):
     """Publish the folder `src` into `store`. Returns a PublishResult.
 
     progress(done, total, label) and log(text) are optional callbacks. `cancel`: an optional threading.Event;
@@ -396,6 +419,8 @@ def publish(src, store, name="", version="", protect=None, prune=True, progress=
     A seed run seeding the store pauses while the manifest changes (torrent/pause.py).
     `repack_archives`: a big .tar.gz, .gz or solid .7z that gets no parts index as it is is repacked so it patches
     inside (repack.py), and the repacked archive is what the release holds; the folder published is never written.
+    `check`: a filecheck.Check that looks at every file this release adds or changes before its manifest is put in
+    place. A refused one stops the publish, and what this publish added to the store is taken out again.
     """
     log = log or (lambda s: None)
     progress = progress or (lambda d, t, l: None)
@@ -407,6 +432,7 @@ def publish(src, store, name="", version="", protect=None, prune=True, progress=
         raise PublishError("the store must not be inside the folder it publishes")
     blob_dir = os.path.join(store, BLOB_DIR)
     os.makedirs(blob_dir, exist_ok=True)
+    stored = set(os.listdir(blob_dir)) if check is not None else ()
 
     res = PublishResult()
     rels = walk(src, read_ignore(src) + [r for r in (leave_out or []) if r and r.strip()],
@@ -503,6 +529,8 @@ def publish(src, store, name="", version="", protect=None, prune=True, progress=
     man = Manifest(name, version, files=entries, protect=protect, project=project)
     mpath = os.path.join(store, MANIFEST_NAME)
     old = load_manifest_file(mpath)
+    if check is not None:
+        _check_files(check, entries, old, blob_dir, stored, log, cancel)
     if old is not None and (old.files, old.protect, old.name, old.version, old.project) == \
             (man.files, man.protect, man.name, man.version, man.project):
         # the same release again: the manifest (and its date) stay, so the previous release is not rotated out

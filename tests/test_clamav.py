@@ -7,15 +7,20 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import time
 import unittest
 import zipfile
 from unittest import mock
 
-from helpers import TempCase, read, write
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from deltapatcher import clamav, cli, client, filecheck, publish
+from helpers import TempCase, read, write  # noqa: E402
+
+from deltapatcher import clamav, cli, client, filecheck, publish  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

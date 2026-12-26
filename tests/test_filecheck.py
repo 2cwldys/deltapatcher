@@ -5,14 +5,19 @@ import os
 import random
 import struct
 import subprocess
+import sys
 import threading
 import unittest
 import zipfile
 from unittest import mock
 
-from helpers import TempCase, read, snapshot, write
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from deltapatcher import clamav, client, config, filecheck, publish
+from helpers import TempCase, read, snapshot, write  # noqa: E402
+
+from deltapatcher import clamav, client, config, filecheck, publish  # noqa: E402
 
 PE = b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + bytes(64)
 

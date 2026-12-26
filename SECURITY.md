@@ -84,8 +84,8 @@ not scan again what is in the folder already.
 **What it cannot promise.** A file that passes is not proven harmless. A program that is named as a program passes unless
 ClamAV knows it, new malware may be in no scanner's list yet, and nobody can look into an archive with a password. ClamAV
 also looks at no file of 2 GB or more; the log names those. Take releases only from publishers you trust. A right file can
-be refused by mistake too: `--no-file-check` goes on once without the check, and only the person at that computer can say
-so.
+be refused by mistake too. If you trust the publisher, turn ClamAV off ([how](docs/PUBLISHING.md#clamav)), or go on once
+without any check with `--no-file-check`. Only the person at that computer can do either.
 
 ## What it leaves to you
 

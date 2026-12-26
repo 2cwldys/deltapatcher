@@ -66,6 +66,8 @@ Add [ClamAV](https://www.clamav.net), a free malware scanner, and it looks at th
 Settings, or `deltapatcher clamav` in a terminal. What is looked for, and what it cannot promise:
 [Security](SECURITY.md#the-file-check-and-clamav).
 
+ClamAV can be wrong about a file. If you trust the publisher, turn it off: Settings, **ClamAV looks at them too**, **Never**.
+
 ## Get it
 
 From the [latest release](https://github.com/2cwldys/deltapatcher/releases):

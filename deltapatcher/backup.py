@@ -52,7 +52,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, unescape
 
 from . import client, config, deploy, hashing, ssh
 from .manifest import BLOB_DIR, HEX64, MANIFEST_NAME, PARTS_DIR, PREVIOUS_NAME, Manifest, ManifestError
@@ -1041,22 +1041,68 @@ def _check_command(command, windows):
                               "folder whose name has none" % part, "bad-path")
 
 
-def schedule(project, how, platform=None):
+def schedule(project, how, platform=None, start=None):
     """Have the operating system back the project up daily or hourly, or stop it (off: only DeltaPatcher's own
     entry for this project goes). Either way the scheduler starts a run every hour, with --project naming the
-    project's settings file (Default's too); the run itself decides whether a backup is due. Returns what is
-    in place."""
+    project's settings file (Default's too); the run itself decides whether a backup is due. `start`: the command
+    that starts DeltaPatcher (program() by default). Returns what is in place."""
     if how not in ("daily", "hourly", "off"):
         raise BackupError("schedule daily, hourly or off", "bad-arguments")
     pid = project_id(project)
     windows = (platform or sys.platform) == "win32"
-    command = program() + ["--unattended", "--project", project.path, "backup", "now", "--scheduled", how]
+    command = (start or program()) + ["--unattended", "--project", project.path, "backup", "now", "--scheduled", how]
     if how != "off":
         _check_command(command, windows)
     minute = int(pid[:2], 16) % 60          # projects do not all start at the same minute
     if windows:
         return _schtasks(pid, project.path, how, command, minute)
     return _crontab(pid, how, command, minute)
+
+
+def _starts(pid, path, windows):
+    """How often ("daily", "hourly") the system's entry for a project starts the program at `path`; "" when there is
+    no entry, or it starts another."""
+    if windows:
+        r = run_tool(["schtasks", "/Query", "/TN", "%s %s" % (TASK, pid), "/XML"])
+        if r.returncode != 0:
+            if _not_found(r):
+                return ""
+            raise BackupError("schtasks could not look for the task of a project: %s" % _said(r), "schedule-failed")
+        text = unescape(r.stdout or "", {"&quot;": '"', "&apos;": "'"})
+        # schtasks writes in the console's code page: letters it does not have come as something else
+        there = re.search("".join(re.escape(c) if c.isascii() else ".{0,4}?" for c in path), text, re.I)
+    else:
+        r = run_tool(["crontab", "-l"])
+        if r.returncode != 0:
+            return ""
+        text = "\n".join(l for l in _cron_lines(r.stdout or "") if l.rstrip().endswith(CRON_MARK + pid))
+        there = shlex.quote(path).replace("%", "\\%") in text
+    how = re.search(r"--scheduled (daily|hourly)\b", text)
+    return how.group(1) if there and how else ""
+
+
+def program_moved(old, new, platform=None):
+    """DeltaPatcher's file has another name: the scheduled backups that start it by the old one start it by the new
+    one. Returns how many; BackupError, and all of them are as they were, when one could not be changed."""
+    from . import projects
+    windows = (platform or sys.platform) == "win32"
+    if not shutil.which("schtasks" if windows else "crontab"):
+        return 0
+    done = []
+    try:
+        for p in projects.all_projects():
+            how = _starts(project_id(p), old, windows)
+            if how:
+                schedule(p, how, platform, start=[new])
+                done.append((p, how))
+    except BackupError:
+        for p, how in done:
+            try:
+                schedule(p, how, platform, start=[old])
+            except BackupError:
+                pass
+        raise
+    return len(done)
 
 
 def unschedule(project, platform=None):

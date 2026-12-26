@@ -626,12 +626,43 @@ def cmd_self_update(a, cfg):
         data["file"] = path
         if kind == "cli":
             selfupdate.replace_running_program(selfupdate.cli_from(path))
+            selfupdate.UPDATED = True
             say("Updated to %s: the next start runs it." % data["latest"], "ok")
+            data["program"] = rename_program(selfupdate.build_name(os.path.basename(sys.executable), found["version"],
+                                                                   found["label"], found["commit"]))
         else:
             say("Downloaded %s" % path, "ok")
     except selfupdate.UpdateCheckError as e:
         raise CliError(str(e), "download-failed")
     return data
+
+
+def rename_program(name):
+    """This program's file, called `name` from now on when it carries a version (selfupdate.build_name); its path."""
+    old = os.path.basename(sys.executable)
+    # started by another name, a link in a folder of the PATH say: renamed, the link would lead nowhere
+    if name == old or os.path.normcase(bare_name(sys.argv[0])) != os.path.normcase(bare_name(old)):
+        return sys.executable
+    try:
+        path = selfupdate.rename_program(name)
+    except selfupdate.UpdateCheckError as e:
+        say("Its file keeps the name %s: %s" % (old, e), "warn")
+        return sys.executable
+    say("Its file is called %s now. A script or shortcut that starts it by the old name needs the new one." % paint(name, "code"))
+    return path
+
+
+def settle_name():
+    """An older DeltaPatcher that put this one in place kept its own version in the file's name: put right when a person
+    is there to read it, never while a script runs it."""
+    if not getattr(sys, "frozen", False) or selfupdate.UPDATED:
+        return
+    try:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            return
+    except (AttributeError, ValueError):
+        return
+    rename_program(selfupdate.own_name(os.path.basename(sys.executable)))
 
 
 def update_clone(branch):
@@ -2630,11 +2661,14 @@ def cmd_seed(a, cfg):
 
 # ---- arguments ----------------------------------------------------------------------------------
 
+def bare_name(program):
+    """A program's file name without its folder and .exe. Not splitext: a version in the name has dots of its own."""
+    return re.sub(r"(?i)\.exe$", "", os.path.basename(program))
+
+
 def prog_name():
     """The name to type: the built program's own file name (deltapatcher-cli, say), else deltapatcher."""
-    if getattr(sys, "frozen", False):
-        return os.path.splitext(os.path.basename(sys.executable))[0]
-    return "deltapatcher"
+    return bare_name(sys.executable) if getattr(sys, "frozen", False) else "deltapatcher"
 
 
 def colorize_help(text):
@@ -3115,7 +3149,7 @@ def prompt_loop(back="closes this window", project=None):
         except ValueError as e:
             print(paint(str(e), "err"))
             continue
-        if argv and os.path.splitext(argv[0])[0].lower() in names:
+        if argv and re.sub(r"\.(exe|bat|sh)$", "", argv[0].lower()) in names:
             argv = argv[1:]                                 # copied from an example: the program's name first
         if not argv:
             continue
@@ -3132,6 +3166,8 @@ def prompt_loop(back="closes this window", project=None):
             pass                                            # the help was printed, or a mistake explained
         except KeyboardInterrupt:
             print()
+        if selfupdate.UPDATED:
+            return                                          # what runs here is the old program, and its file is gone
 
 
 def pick_project(a, given=None):
@@ -3181,6 +3217,7 @@ def main(argv=None, prompt=True, project=None):
                 wait_to_close()
             return 1
         menu.run_menu(chosen)              # double-clicked (or asked for): plain questions, not commands
+        settle_name()
         return 0
     if not a.cmd:
         p.print_help()
@@ -3240,6 +3277,8 @@ def main(argv=None, prompt=True, project=None):
     logs.close()
     if not a.json and not a.unattended and a.cmd not in ("self-update", "clamav"):
         update_notice(cfg)
+    if prompt and not a.json and not a.unattended:
+        settle_name()
     if stay:
         wait_to_close()
     return rc

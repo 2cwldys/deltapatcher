@@ -40,6 +40,9 @@ CHECK_EVERY = 24 * 3600
 RELEASES = "releases"           # update_from: the releases, not a branch
 BRANCH_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 COMMIT_ID = re.compile(r"^[0-9a-f]{40}$")
+# a version in a program's file name, with the branch's build after it when there is one: 0.4.0, 0.4.0-main-1a2b3c4
+NAMED_VERSION = re.compile(r"(?<![0-9.])\d+\.\d+\.\d+(-[A-Za-z0-9._-]+?-[0-9a-f]{7}(?![A-Za-z0-9]))?(?!\.?\d)")
+UPDATED = False                 # this program's file was replaced while it runs: what runs is no longer what is there
 
 
 class UpdateCheckError(Exception):
@@ -255,6 +258,24 @@ def _branch_offer(branch, timeout):
     return out
 
 
+def build_name(name, version, label="", commit=""):
+    """The program's file name for that version (and branch build): the version it carries is changed, or the commit
+    this build is from when that is what it carries. A name with neither, such as deltapatcher-cli, stays."""
+    new = version + ("-" + label if label else "")
+    if NAMED_VERSION.search(name):
+        return NAMED_VERSION.sub(lambda m: new, name, count=1)
+    if COMMIT:
+        return re.sub(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % COMMIT[:7], lambda m: commit[:7] or version, name, count=1)
+    return name
+
+
+def own_name(name):
+    """The name this version's own file has: another one than `name` when an older DeltaPatcher, which kept the name,
+    put this one in its place."""
+    m = NAMED_VERSION.search(name)
+    return build_name(name, __version__, build_label(BRANCH, COMMIT) if m and m.group(1) and BRANCH and COMMIT else "") if m else name
+
+
 def pick(assets, kind, version=None, label=""):
     """The asset for `kind`: 'cli', or the app as 'setup', 'zip', 'appimage' or 'dmg'; None when there is none for
     this system. version and label: the release's own, so only its own files count (no version: any)."""
@@ -325,6 +346,31 @@ def replace_running_program(new_file, program=None):
     except OSError:
         os.replace(old, program)                           # put the running one back
         raise
+
+
+def rename_program(name, program=None):
+    """Give this program's file another name in its folder, and the scheduled backups that start it with it; its path.
+    UpdateCheckError, and nothing is changed, when that name is taken or a backup's entry could not be changed."""
+    from . import backup
+    program = program or sys.executable
+    new = os.path.join(os.path.dirname(program), name)
+    if os.path.lexists(new):
+        raise UpdateCheckError("there is a %s beside it already" % name)
+    try:
+        os.rename(program, new)
+    except OSError as e:
+        raise UpdateCheckError(e.strerror or str(e))
+    try:
+        backup.program_moved(program, new)
+    except backup.BackupError as e:
+        os.rename(new, program)
+        raise UpdateCheckError("the scheduled backups start it by this name, and could not be changed: %s" % e)
+    if os.path.exists(program + ".old"):                    # what Windows keeps until the next start: found by its name
+        try:
+            os.replace(program + ".old", new + ".old")
+        except OSError:
+            pass
+    return new
 
 
 def remove_leftover(program=None):

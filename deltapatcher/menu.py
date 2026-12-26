@@ -48,9 +48,9 @@ def yes(question, default=True):
     return default if not answer else answer.startswith("y")
 
 
-def pause():
+def pause(then="go back to the menu"):
     try:
-        _input("\n  Press Enter to go back to the menu.")
+        _input("\n  Press Enter to %s." % then)
     except (EOFError, KeyboardInterrupt):
         print()
 
@@ -171,7 +171,7 @@ def update():
 def update_self():
     heading("Update DeltaPatcher")
     run("self-update")
-    pause()
+    pause("close DeltaPatcher, then start it again for the new version" if selfupdate.UPDATED else "go back to the menu")
 
 
 def scanner():
@@ -425,5 +425,7 @@ def run_menu(project=None):
                 action()
             except Back:
                 pass
+            if selfupdate.UPDATED:
+                return                                      # the menu that runs is the old program's
     finally:
         _project = before

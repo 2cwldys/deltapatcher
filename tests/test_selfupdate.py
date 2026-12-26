@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from helpers import TempCase, read, write  # noqa: E402  (first: settings and logs go to a sandbox)
-from deltapatcher import REPO, __version__, cli, config, selfupdate, sourcecopy  # noqa: E402
+from deltapatcher import REPO, __version__, backup, cli, config, selfupdate, sourcecopy  # noqa: E402
 
 OLD, NEW, OTHER = "a" * 40, "b" * 40, "c" * 40            # commits
 
@@ -327,6 +327,117 @@ class SelfUpdate(TempCase):
         self.assertEqual((rc, last["data"]["latest"]), (0, "main bbbbbbb"))
         self.assertEqual(os.path.basename(last["data"]["file"]), name)
         self.assertEqual(read(last["data"]["file"]), b"the branch's setup")
+
+    def test_the_names_of_a_program(self):
+        self.built("main", OLD)
+        release, build = ("9.9.9",), ("9.9.9", "main-bbbbbbb", NEW)
+        for name, to, want in (
+                ("deltapatcher-0.3.1-cli-windows-x64.exe", release, "deltapatcher-9.9.9-cli-windows-x64.exe"),
+                ("deltapatcher-0.3.1-cli-linux-x64", build, "deltapatcher-9.9.9-main-bbbbbbb-cli-linux-x64"),
+                ("deltapatcher-0.3.1-main-%s-cli" % OLD[:7], build, "deltapatcher-9.9.9-main-bbbbbbb-cli"),
+                ("deltapatcher-0.3.1-feature-x-%s-cli" % OLD[:7], release, "deltapatcher-9.9.9-cli"),
+                ("deltapatcher-%s-cli.exe" % OLD[:7], build, "deltapatcher-bbbbbbb-cli.exe"),        # the commit alone
+                ("deltapatcher-%s-cli.exe" % OLD[:7], release, "deltapatcher-9.9.9-cli.exe"),
+                ("deltapatcher-0.3.1-cli (1).exe", release, "deltapatcher-9.9.9-cli (1).exe"),
+                ("deltapatcher-cli.exe", release, "deltapatcher-cli.exe"),                            # none: it stays
+                ("deltapatcher-cli", build, "deltapatcher-cli"),
+                ("tool-10.0.3.1.exe", release, "tool-10.0.3.1.exe")):
+            self.assertEqual(selfupdate.build_name(name, *to), want)
+        self.assertEqual(selfupdate.own_name("deltapatcher-0.0.1-cli.exe"), "deltapatcher-%s-cli.exe" % __version__)
+        self.assertEqual(selfupdate.own_name("deltapatcher-0.0.1-main-1234567-cli"),
+                         "deltapatcher-%s-main-%s-cli" % (__version__, OLD[:7]))
+        self.assertEqual(selfupdate.own_name("deltapatcher-cli.exe"), "deltapatcher-cli.exe")
+        self.assertEqual(cli.bare_name("/opt/deltapatcher-0.3.1-cli-linux-x64"), "deltapatcher-0.3.1-cli-linux-x64")
+        self.assertEqual(cli.bare_name("deltapatcher-0.3.1-cli.EXE"), "deltapatcher-0.3.1-cli")
+
+    def program(self, name, started=None):
+        """This DeltaPatcher as a built program of that name; its path."""
+        path = self.p("bin", name)
+        write(path, b"old program")
+        for target, key, value in ((sys, "frozen", True), (sys, "executable", path), (sys, "argv", [started or path]),
+                                   (selfupdate, "UPDATED", False)):
+            p = mock.patch.object(target, key, value, create=True)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.object(backup, "program_moved")
+        self.moved = p.start()
+        self.addCleanup(p.stop)
+        return path
+
+    def published(self, version, label="", commit=""):
+        system, arch = selfupdate.system()
+        name = "deltapatcher-%s%s-cli-%s-%s" % (version, label and "-" + label, system, arch)
+        files = {name + ".exe": b"new program"} if system == "windows" else {name + ".tar.gz": cli_tar(b"new program")}
+        if commit:
+            self.gh.publish_branch("main", commit, files=files)
+        else:
+            self.gh.publish(version, files)
+
+    def update(self):
+        with mock.patch.object(selfupdate.tempfile, "gettempdir", return_value=self.p("tmp")):
+            rc, last = self.run_json(["self-update"])
+        self.assertEqual(rc, 0, last)
+        return os.path.basename(last["data"]["program"])
+
+    def there(self):
+        return sorted(os.listdir(self.p("bin")))
+
+    def test_an_updated_program_is_named_for_its_version(self):
+        path = self.program("deltapatcher-0.0.1-cli.exe")
+        self.published("9.9.9")
+        self.assertEqual(self.update(), "deltapatcher-9.9.9-cli.exe")
+        left = ["deltapatcher-9.9.9-cli.exe.old"] if os.name == "nt" else []          # found again by the next start
+        self.assertEqual(self.there(), ["deltapatcher-9.9.9-cli.exe"] + left)
+        self.assertEqual(read(self.p("bin", "deltapatcher-9.9.9-cli.exe")), b"new program")
+        self.moved.assert_called_once_with(path, self.p("bin", "deltapatcher-9.9.9-cli.exe"))
+        self.assertTrue(selfupdate.UPDATED)
+
+    def test_an_updated_program_is_named_for_its_commit(self):
+        self.built("main", OLD)
+        self.gh.compare = {(OLD, NEW): "ahead"}
+        self.program("deltapatcher-%s-main-%s-cli.exe" % (__version__, OLD[:7]))
+        self.gh.publish(__version__, {})
+        self.published(__version__, "main-bbbbbbb", NEW)
+        self.run_json(["config", "set", "update_from=main"])
+        self.assertEqual(self.update(), "deltapatcher-%s-main-bbbbbbb-cli.exe" % __version__)
+
+    def test_a_program_that_keeps_its_name(self):
+        self.published("9.9.9")
+        self.program("deltapatcher-cli.exe")                                           # no version in it
+        self.assertEqual(self.update(), "deltapatcher-cli.exe")
+        self.assertEqual(read(self.p("bin", "deltapatcher-cli.exe")), b"new program")
+
+    def test_a_program_started_by_a_link_keeps_its_name(self):
+        self.published("9.9.9")
+        self.program("deltapatcher-0.0.1-cli.exe", started="/usr/local/bin/deltapatcher")
+        self.assertEqual(self.update(), "deltapatcher-0.0.1-cli.exe")
+        self.assertEqual(read(self.p("bin", "deltapatcher-0.0.1-cli.exe")), b"new program")
+
+    def test_a_name_that_is_taken_or_scheduled_stays(self):
+        self.published("9.9.9")
+        self.program("deltapatcher-0.0.1-cli.exe")
+        write(self.p("bin", "deltapatcher-9.9.9-cli.exe"), b"someone's own")
+        self.assertEqual(self.update(), "deltapatcher-0.0.1-cli.exe")                  # updated all the same
+        self.assertEqual(read(self.p("bin", "deltapatcher-0.0.1-cli.exe")), b"new program")
+        self.assertEqual(read(self.p("bin", "deltapatcher-9.9.9-cli.exe")), b"someone's own")
+        os.remove(self.p("bin", "deltapatcher-9.9.9-cli.exe"))
+        self.moved.side_effect = backup.BackupError("no", "schedule-failed")
+        self.assertEqual(self.update(), "deltapatcher-0.0.1-cli.exe")
+        self.assertNotIn("deltapatcher-9.9.9-cli.exe", self.there())
+
+    def test_a_name_an_older_version_kept_is_put_right(self):
+        mine = "deltapatcher-%s-cli.exe" % __version__
+        self.program("deltapatcher-0.0.1-cli.exe")
+        cli.settle_name()                                                                # a script runs it: left alone
+        self.assertEqual(self.there(), ["deltapatcher-0.0.1-cli.exe"])
+        tty = mock.Mock(isatty=lambda: True)
+        with mock.patch.object(sys, "stdin", tty), mock.patch.object(sys, "stdout", tty), mock.patch.object(cli, "say"):
+            selfupdate.UPDATED = True                                                    # the old program, still running
+            cli.settle_name()
+            self.assertEqual(self.there(), ["deltapatcher-0.0.1-cli.exe"])
+            selfupdate.UPDATED = False
+            cli.settle_name()
+        self.assertEqual(self.there(), [mine])
 
     def test_only_a_built_program_reads_its_stamp(self):
         stamp = mock.Mock(BRANCH="main", COMMIT=OLD)

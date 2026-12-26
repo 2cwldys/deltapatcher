@@ -63,7 +63,8 @@ Releasing a new version of DeltaPatcher is in the README, under For developers.
 - **Release file names are an interface.** Self-update finds files by name (`pick()` in
   `deltapatcher/selfupdate.py`), and every one carries the version: `DeltaPatcher-X.Y.Z-setup.exe`,
   `deltapatcher-X.Y.Z-cli-windows-x64.exe`. A branch's build says which one after the version
-  (`DeltaPatcher-X.Y.Z-main-1a2b3c4-setup.exe`; `tools/publish_branch.py` renames them), and the `Branch:`,
+  (`DeltaPatcher-X.Y.Z-main-1a2b3c4-setup.exe`; `tools/publish_branch.py` renames them), a command line file that
+  carries a version is renamed when it updates itself (`build_name()`; a name without one never is), and the `Branch:`,
   `Commit:` and `Version:` lines of its pre-release are read by every copy that follows the branch.
 - **A settings file belongs to its user.** New settings come with defaults; never rewrite or migrate an
   existing file beyond what `config.save()` does.

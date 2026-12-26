@@ -79,7 +79,7 @@ class StandIn(object):
                     return subprocess.CompletedProcess(argv, 1, "", NOT_FOUND)
                 elif argv[1] == "/Delete":
                     del self.tasks[name]
-                return subprocess.CompletedProcess(argv, 0, "", "")
+                return subprocess.CompletedProcess(argv, 0, self.tasks[name] if "/XML" in argv and argv[1] == "/Query" else "", "")
             if argv[1] == "-l":
                 if self.crontab is None:
                     return subprocess.CompletedProcess(argv, 1, "", "no crontab for player\n")
@@ -634,6 +634,39 @@ class Schedule(StandIn, TempCase):
         self.assertEqual([c[0] for c in self.calls[count:]], [["crontab", "-l"]])
         with self.assertRaises(backup.BackupError):
             backup.schedule(mod, "weekly", platform="linux")
+
+    def moved(self, new, platform):
+        with mock.patch.object(backup.shutil, "which", return_value="there"):
+            return backup.program_moved(self.PROGRAM, new, platform=platform)
+
+    def test_the_program_has_another_name(self):
+        new = self.PROGRAM.replace("-cli", "-0.4.0-cli")
+        mod, other = projects.new("Mod"), projects.new("Other")
+        for platform in ("win32", "linux"):
+            backup.schedule(mod, "hourly", platform=platform)
+            backup.schedule(other, "daily", platform=platform, start=["C:\\Another\\deltapatcher-cli.exe"])
+            before = dict(self.tasks), self.crontab
+            self.assertEqual(self.moved(new, platform), 1)
+            texts = list(self.tasks.values()) if platform == "win32" else self.crontab.splitlines()
+            mine = [t for t in texts if new in t]
+            self.assertEqual((len(texts), len(mine)), (2, 1))                            # the other copy's stays as it was
+            self.assertIn("--scheduled hourly", mine[0])
+            self.assertFalse([t for t in texts if self.PROGRAM in t])
+            self.assertEqual(self.moved(new, platform), 0)                                # nothing starts the old one
+            self.tasks, self.crontab = before
+            real = backup.schedule
+
+            def refused(project, how, platform=None, start=None):                       # one of two cannot be changed
+                if start == [new] and project.path == other.path:
+                    raise backup.BackupError("no", "schedule-failed")
+                return real(project, how, platform, start)
+            backup.schedule(other, "daily", platform=platform)
+            before = {k: v for k, v in self.tasks.items()}, sorted((self.crontab or "").splitlines())
+            with mock.patch.object(backup, "schedule", refused), self.assertRaises(backup.BackupError):
+                self.moved(new, platform)
+            self.assertEqual((self.tasks, sorted((self.crontab or "").splitlines())), before)    # both as they were
+        with mock.patch.object(backup.shutil, "which", return_value=None):                # no scheduler, no entries
+            self.assertEqual(backup.program_moved(self.PROGRAM, new, platform="linux"), 0)
 
     def test_paths_the_scheduler_cannot_carry_are_refused(self):
         for folder, platform in (("a\nb", "linux"), ("a\rb", "win32"), ("x\x07y", "linux"), ("100%USERPROFILE%", "win32"),

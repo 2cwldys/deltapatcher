@@ -450,6 +450,12 @@ checked against the SHA-256 GitHub gives for it before it is used. `--check` onl
 newer one is out). On Windows the old program is kept as `<name>.old` until the next start, because a running
 program cannot be replaced there.
 
+**A version in the file's name** follows the program: `deltapatcher-0.4.0-cli-windows-x64.exe` takes the new version's
+name when it updates itself, a build of a branch says its commit (`deltapatcher-0.4.0-main-1a2b3c4-cli-windows-x64.exe`),
+and a name with the commit alone (`deltapatcher-1a2b3c4-cli.exe`) gets the new one. Scheduled backups of DeltaPatcher's
+own go on with the new name. A script or shortcut of yours has to be given it, so name the file without a version for
+those (`deltapatcher-cli.exe`): such a name never changes, and neither does one that is started through a link.
+
 Once a day, a command run in a terminal also says when a newer DeltaPatcher is out. The setting
 `check_updates = no` turns that off; nothing is ever downloaded without asking.
 
